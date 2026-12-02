@@ -280,3 +280,45 @@ button.danger { color: var(--err); }
 .previewbar select { flex: 1; min-width: 0; background: var(--raise); border: 1px solid var(--hair-2); border-radius: 6px; padding: 5px 8px; }
 .previewpane iframe { flex: 1; width: 100%; border: 0; background: #fff; }
 .previewpane .empty { padding: 20px 28px; }
+
+/* ── 섹션 화면 · 새 세션 ── */
+.spacer { flex: 1; }
+.topbar .brand { margin-right: 0; }
+.backbtn { margin-left: 12px; border-color: var(--hair-2); }
+.home { min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.homehead { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; padding: 28px 40px 14px; }
+.homehead h1 { margin: 0 0 2px; font-size: 28px; }
+.homehead p { margin: 0; color: var(--dim); }
+.sections { flex: 1; min-height: 0; overflow: auto; padding: 8px 40px 24px; display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; align-content: start; }
+.section { background: var(--raise); border: 1px solid var(--hair); border-radius: var(--r-lg); padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; min-height: 120px; }
+.section header { display: flex; align-items: center; gap: 8px; }
+.section h2 { margin: 0; font-family: var(--serif); font-size: 18px; font-weight: 500; letter-spacing: 0; color: var(--text); cursor: default; }
+.section header small { color: var(--faint); }
+.secname { font: inherit; font-family: var(--serif); font-size: 18px; background: var(--bg); border: 1px solid var(--accent-soft); border-radius: 6px; padding: 2px 8px; width: 100%; color: var(--text); }
+button.lite { border: 0; background: transparent; color: var(--faint); padding: 2px 6px; font-size: 12px; }
+button.lite:hover { color: var(--text); background: var(--hair); }
+button.lite.danger { color: var(--faint); margin-right: 0; }
+button.lite.danger:hover { color: var(--err); }
+.section ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.section li { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; }
+.section li:hover { background: var(--sunk); }
+.section li.on { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.section li label { flex: 1; display: flex; gap: 8px; align-items: center; min-width: 0; cursor: pointer; }
+.section li .stitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.section li small { color: var(--faint); white-space: nowrap; }
+.section li.none { color: var(--faint); }
+.mover { width: 48px; border: 0; background: transparent; color: var(--faint); font-size: 12px; opacity: 0; }
+.section li:hover .mover, .mover:focus { opacity: 1; }
+.addrow { align-self: flex-start; border: 0; background: transparent; color: var(--dim); padding: 4px 8px; }
+.addrow:hover { background: var(--hair); }
+.startbar { display: flex; justify-content: flex-end; align-items: center; gap: 16px; padding: 12px 40px; border-top: 1px solid var(--hair); background: var(--bg); color: var(--dim); }
+.sidebar .grouphead { padding: 0 8px 6px; }
+.proj { display: grid; grid-template-columns: auto 1fr; row-gap: 0; }
+.proj small { grid-column: 1 / -1; color: var(--faint); font-size: 11px; }
+.proj .ub-dot { align-self: center; }
+.path { font: 12px var(--mono); color: var(--faint); margin: 2px 0 0; word-break: break-all; }
+.fieldlabel { font-size: 12px; font-weight: 600; color: var(--dim); }
+.row2 { display: grid; grid-template-columns: 1fr 140px; gap: 10px; }
+.row2 > div { display: grid; gap: 4px; }
+.modal select { background: var(--bg); border: 1px solid var(--hair-2); border-radius: 6px; padding: 8px 10px; width: 100%; color: var(--text); }
+.modal.wide textarea { min-height: 110px; }

@@ -14,7 +14,7 @@ function Feed({ project, busy }: { project: Project; busy: boolean }) {
   const tools = project.activity.filter((a) => a.kind === 'tool');
   const writes = new Set(tools.filter((a) => a.tool === 'Write' || a.tool === 'Edit').map((a) => a.detail)).size;
   const runs = tools.filter((a) => a.tool === 'Bash').length;
-  const nameOf = (id?: string) => rolesOf(project.kind).find((r) => r.id === id)?.name;
+  const nameOf = (id?: string) => rolesOf().find((r) => r.id === id)?.name;
   return (
     <div className="feed">
       <PhaseBar project={project} />

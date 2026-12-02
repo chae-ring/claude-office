@@ -20,7 +20,7 @@ export function PhaseBar({ project }: { project: Project }) {
 export function Team({ project }: { project: Project }) {
   return (
     <div className="team">
-      {rolesOf(project.kind).map((r) => {
+      {rolesOf().map((r) => {
         const s = project.staff[r.id];
         const working = s?.status === 'working';
         return (

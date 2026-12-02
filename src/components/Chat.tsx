@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../store';
-import { PROFILES } from '../lib/profiles';
 import type { Project } from '../types';
 
 export function Chat({ project }: { project: Project }) {
@@ -21,14 +20,7 @@ export function Chat({ project }: { project: Project }) {
     <section className="chat">
       <header className="panehead"><b>대화</b><small>{claude?.installed ? 'Claude' : '미리보기'}</small></header>
       <div className="msgs">
-        {empty && (
-          <div className="starter">
-            <p>요청을 적어 시작하세요.</p>
-            {PROFILES[project.kind].templates.map((t) => (
-              <button key={t.title} className="chip" onClick={() => setText(t.prompt)}>{t.title}</button>
-            ))}
-          </div>
-        )}
+        {empty && <p className="empty">요청을 적어 시작하세요.</p>}
         {project.messages.map((m) => (
           <div key={m.id} className={`msg ${m.role}`}>{m.text}</div>
         ))}
