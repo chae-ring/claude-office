@@ -1,5 +1,0 @@
-.env
-data/
-*.log
-*.tar.gz
-.docker-config/
