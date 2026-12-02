@@ -49,6 +49,15 @@ fn safe_join(root: &Path, rel: &str) -> Result<PathBuf, String> {
     Ok(root.join(p))
 }
 
+/// 프로젝트 폴더: 상대 경로면 데이터 폴더 안, 절대 경로면 사용자가 고른 기존 폴더(가져온 프로젝트).
+fn project_dir(app: &tauri::AppHandle, project: &str) -> Result<PathBuf, String> {
+    let p = Path::new(project);
+    if p.is_absolute() {
+        return if p.is_dir() { Ok(p.to_path_buf()) } else { Err(format!("폴더를 찾을 수 없습니다: {project}")) };
+    }
+    safe_join(&data_dir(app)?, project)
+}
+
 #[tauri::command]
 fn claude_status() -> ClaudeStatus {
     match claude_cmd().arg("--version").output() {
@@ -81,7 +90,7 @@ fn save_state(app: tauri::AppHandle, json: String) -> Result<(), String> {
 /// 프로젝트 폴더를 만들고 절대 경로를 돌려준다.
 #[tauri::command]
 fn ensure_project_dir(app: tauri::AppHandle, project: String) -> Result<String, String> {
-    let dir = safe_join(&data_dir(&app)?, &project)?;
+    let dir = project_dir(&app, &project)?;
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     Ok(dir.to_string_lossy().into_owned())
 }
@@ -109,7 +118,7 @@ fn walk(root: &Path, dir: &Path, depth: u32, out: &mut Vec<Entry>) {
 
 #[tauri::command]
 fn list_files(app: tauri::AppHandle, project: String) -> Result<Vec<Entry>, String> {
-    let root = safe_join(&data_dir(&app)?, &project)?;
+    let root = project_dir(&app, &project)?;
     let mut out = Vec::new();
     walk(&root, &root, 0, &mut out);
     Ok(out)
@@ -117,7 +126,7 @@ fn list_files(app: tauri::AppHandle, project: String) -> Result<Vec<Entry>, Stri
 
 #[tauri::command]
 fn read_text(app: tauri::AppHandle, project: String, path: String) -> Result<String, String> {
-    let root = safe_join(&data_dir(&app)?, &project)?;
+    let root = project_dir(&app, &project)?;
     let f = safe_join(&root, &path)?;
     let meta = std::fs::metadata(&f).map_err(|e| e.to_string())?;
     if meta.len() > 400_000 {
@@ -131,7 +140,7 @@ fn read_text(app: tauri::AppHandle, project: String, path: String) -> Result<Str
 fn open_path(app: tauri::AppHandle, project: Option<String>) -> Result<(), String> {
     let root = data_dir(&app)?;
     let dir = match project {
-        Some(p) => safe_join(&root, &p)?,
+        Some(p) => project_dir(&app, &p)?,
         None => root,
     };
     #[cfg(windows)]
@@ -156,7 +165,7 @@ async fn run_claude(
     resume: Option<String>,
     on_line: Channel<String>,
 ) -> Result<i32, String> {
-    let cwd = safe_join(&data_dir(&app)?, &project)?;
+    let cwd = project_dir(&app, &project)?;
     std::fs::create_dir_all(&cwd).map_err(|e| e.to_string())?;
 
     let mut cmd = claude_cmd();
@@ -172,8 +181,10 @@ async fn run_claude(
     if !append_prompt.trim().is_empty() {
         cmd.arg("--append-system-prompt").arg(&append_prompt);
     }
-    if let Some(id) = resume.filter(|s| !s.is_empty()) {
-        cmd.arg("--resume").arg(id);
+    match resume.as_deref() {
+        Some("__continue__") => { cmd.arg("--continue"); } // 이 폴더에서 하던 가장 최근 Claude 대화를 잇는다
+        Some(id) if !id.is_empty() => { cmd.arg("--resume").arg(id); }
+        _ => {}
     }
     cmd.current_dir(&cwd).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
 
@@ -226,6 +237,7 @@ fn cancel_claude(runs: State<'_, Runs>, run_id: String) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .manage(Runs::default())
         .invoke_handler(tauri::generate_handler![
             claude_status, load_state, save_state, ensure_project_dir, list_files, read_text,

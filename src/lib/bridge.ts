@@ -13,6 +13,8 @@ export interface ToolUse {
   tool: string;
   label: string;
   detail?: string;
+  /** 하위 에이전트(직원)가 한 일이면 그 위임의 tool_use id */
+  parent?: string;
 }
 export interface ChatRequest {
   runId: string;
@@ -27,6 +29,10 @@ export interface ChatRequest {
   onSession?: (id: string) => void;
   onText?: (text: string) => void;
   onTool?: (t: ToolUse) => void;
+  /** 총괄이 팀원에게 일을 맡김 (description 은 "역할명: 할 일") */
+  onDelegate?: (d: { id: string; description: string }) => void;
+  /** 팀원이 일을 끝냄 */
+  onDelegateDone?: (id: string) => void;
   onUsage?: (u: RunUsage) => void;
   onRateLimit?: (l: RateLimit) => void;
 }
@@ -73,6 +79,13 @@ export async function readText(project: string, path: string): Promise<string> {
   if (!inTauri) return (await import('./mock')).mockRead(path);
   return call('read_text', { project, path });
 }
+/** 기존 프로젝트 폴더 고르기. 취소하면 null. */
+export async function pickFolder(): Promise<string | null> {
+  if (!inTauri) return window.prompt('가져올 폴더 경로') || null;
+  const { open } = await import('@tauri-apps/plugin-dialog');
+  const r = await open({ directory: true, multiple: false, title: '가져올 프로젝트 폴더' });
+  return typeof r === 'string' ? r : null;
+}
 export async function openPath(project?: string): Promise<void> {
   if (inTauri) await call('open_path', { project: project ?? null });
 }
@@ -99,11 +112,19 @@ export function handleLine(line: string, req: ChatRequest): string | undefined {
   try { ev = JSON.parse(line); } catch { return; }
   if (typeof ev.session_id === 'string') req.onSession?.(ev.session_id);
   switch (ev.type) {
-    case 'assistant':
+    case 'assistant': {
+      const parent: string | undefined = ev.parent_tool_use_id || undefined;
       for (const part of ev.message?.content ?? []) {
-        if (part.type === 'text' && part.text?.trim()) req.onText?.(part.text);
-        if (part.type === 'tool_use') req.onTool?.(describeTool(part.name, part.input ?? {}));
+        if (part.type === 'text' && part.text?.trim() && !parent) req.onText?.(part.text); // 팀원의 혼잣말은 대화에 싣지 않는다
+        if (part.type === 'tool_use') {
+          if (part.name === 'Agent' || part.name === 'Task') req.onDelegate?.({ id: part.id, description: String(part.input?.description ?? '') });
+          else req.onTool?.({ ...describeTool(part.name, part.input ?? {}), parent });
+        }
       }
+      return;
+    }
+    case 'system':
+      if (ev.subtype === 'task_notification' && typeof ev.tool_use_id === 'string') req.onDelegateDone?.(ev.tool_use_id);
       return;
     case 'rate_limit_event': {
       const wins = ev.rate_limit_info?.unifiedWindows as Record<string, any> | undefined;

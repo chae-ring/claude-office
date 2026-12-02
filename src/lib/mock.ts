@@ -1,6 +1,6 @@
 import type { ChatRequest, FileEntry } from './bridge';
 
-/** 브라우저 미리보기용: Claude 를 부르지 않고 그럴듯한 진행과 사용량을 만든다. */
+/** 브라우저 미리보기용: Claude 를 부르지 않고 팀이 일하는 모습과 사용량을 흉내 낸다. */
 export async function mockChat(req: ChatRequest): Promise<void> {
   const wait = (ms: number) =>
     new Promise<void>((res, rej) => {
@@ -8,20 +8,26 @@ export async function mockChat(req: ChatRequest): Promise<void> {
       req.signal?.addEventListener('abort', () => (clearTimeout(t), rej(new Error('사용자가 작업을 중지했습니다.'))), { once: true });
     });
   req.onSession?.('mock-session');
-  req.onText?.('(미리보기) 요청을 확인했어요. 계획을 세워 진행할게요.');
+  req.onText?.('[[PHASE:plan]]\n(미리보기) 기획부터 시작할게요. 팀에 일을 나눌게요.');
+  await wait(500);
+  req.onDelegate?.({ id: 'a1', description: '기획자: 요구사항 정리' });
+  req.onDelegate?.({ id: 'a2', description: '설계자: 구조 초안' });
   await wait(600);
-  req.onTool?.({ tool: 'Write', label: 'README.md 만들기' });
-  await wait(600);
-  req.onTool?.({ tool: 'Bash', label: '실행: node run.mjs' });
-  await wait(600);
+  req.onTool?.({ tool: 'Write', label: '01-PLAN.md 만들기', parent: 'a1' });
+  req.onTool?.({ tool: 'Read', label: 'README.md 읽기', parent: 'a2' });
+  await wait(700);
+  req.onTool?.({ tool: 'Write', label: '02-DESIGN.md 만들기', parent: 'a2' });
+  req.onDelegateDone?.('a1');
+  await wait(500);
+  req.onDelegateDone?.('a2');
   req.onRateLimit?.({ kind: 'five_hour', status: 'allowed', utilization: 0.11 });
   req.onRateLimit?.({ kind: 'seven_day', status: 'allowed', utilization: 0.05 });
   req.onUsage?.({ inputTokens: 1200, outputTokens: 340, cacheTokens: 800, costUsd: 0.012 });
-  req.onText?.('끝났어요. 실제 실행은 Tauri 앱에서 됩니다.');
+  req.onText?.('기획을 마쳤어요. 다음으로 설계를 진행할까요?\n[[NEXT: 설계로 넘어가줘 | 기획을 더 다듬어줘]]');
 }
 export const mockFiles = async (): Promise<FileEntry[]> => [
-  { path: 'README.md', is_dir: false, size: 120 },
-  { path: 'output', is_dir: true, size: 0 },
-  { path: 'output/news.md', is_dir: false, size: 800 },
+  { path: 'docs', is_dir: true, size: 0 },
+  { path: 'docs/01-PLAN.md', is_dir: false, size: 600 },
+  { path: 'docs/02-DESIGN.md', is_dir: false, size: 800 },
 ];
 export const mockRead = async (p: string) => `# ${p}\n\n(미리보기 모의 내용)`;
