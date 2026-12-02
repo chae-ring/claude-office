@@ -9,7 +9,6 @@ import { Select } from './Select';
 import { ChevronIcon } from './Icons';
 import { BrowserView } from './BrowserView';
 
-const BROWSER = '__browser__';
 
 const TAG: Record<string, string> = { Write: '작성', Edit: '수정', Read: '읽기', Bash: '실행', WebFetch: '웹', WebSearch: '웹', Glob: '검색', Grep: '검색', Agent: '위임' };
 const STATUS: Record<string, string> = { running: '진행 중', done: '완료', error: '오류', stopped: '중지됨' };
@@ -88,12 +87,22 @@ function Preview({ project, busy }: { project: Project; busy: boolean }) {
   const [link, setLink] = useState<string | null>(null);
   const [stamp, setStamp] = useState(0);
   const focus = useStore((s) => s.browserFocus);
-  const inBrowser = sel === BROWSER;
+  // 앱 브라우저에 열린 페이지가 있으면 그 화면을 바로 보여 준다 (로그인, 자동화 등). 없으면 결과물 파일.
+  const [hasPage, setHasPage] = useState(false);
+  useEffect(() => {
+    if (!inTauri) return;
+    let dead = false;
+    const poll = () => void browserUrl().then((u) => { if (!dead) setHasPage(!!u && u !== 'about:blank'); }).catch(() => {});
+    poll();
+    const id = setInterval(poll, 1000);
+    return () => { dead = true; clearInterval(id); };
+  }, []);
+  const inBrowser = hasPage && !sel;
   const pick = inBrowser ? null : sel && list.some((p) => p.path === sel) ? sel : defaultPreview(list);
   const pickMod = list.find((p) => p.path === pick)?.modified ?? 0; // 파일이 바뀌면(자동화가 화면을 새로 저장하면) 다시 읽는다
 
   useEffect(() => { setSel(null); }, [project.id]);
-  useEffect(() => { if (focus) setSel(BROWSER); }, [focus]);
+  useEffect(() => { if (focus) setSel(null); }, [focus]);
   useEffect(() => {
     if (!pick) { setDoc(''); setShot(null); setLink(null); return; }
     let live = true;
@@ -114,12 +123,12 @@ function Preview({ project, busy }: { project: Project; busy: boolean }) {
 
   return (
     <div className="previewpane">
-      <div className="previewbar">
-        <Select className="grow" value={inBrowser ? BROWSER : pick ?? ''} placeholder="보여 줄 결과물이 없습니다" options={[{ value: BROWSER, label: '브라우저' }, ...list.map((p) => ({ value: p.path, label: p.path }))]} onChange={setSel} />
+      {!inBrowser && <div className="previewbar">
+        <Select className="grow" value={pick ?? ''} placeholder="보여 줄 결과물이 없습니다" options={list.map((p) => ({ value: p.path, label: p.path }))} onChange={setSel} />
         {busy && pick && isImage(pick) && <span className="livetag"><i className="ub-dot" />실시간</span>}
         {link && <button onClick={() => void openUrl(link)} title={link}>게시된 곳 열기</button>}
         <button onClick={() => { refresh(); setStamp((x) => x + 1); }}>새로고침</button>
-      </div>
+      </div>}
       {inBrowser ? <BrowserView /> : pick && shot ? <div className="shotpane"><img src={shot} alt={pick} /></div> : pick ? <iframe title="미리보기" sandbox="allow-scripts" srcDoc={doc} /> : <p className="empty">작업 결과물(글, 화면, 그림)이 만들어지면 여기서 볼 수 있습니다.</p>}
     </div>
   );
