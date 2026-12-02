@@ -479,3 +479,8 @@ input[type="checkbox"]:disabled { opacity: 0.45; cursor: default; }
 .msgfiles { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .filechip { background: color-mix(in srgb, var(--text) 8%, transparent); border-radius: 5px; padding: 1px 8px; font-size: 12px; overflow-wrap: anywhere; }
 .chat.dropping { outline: 2px dashed var(--accent); outline-offset: -6px; }
+
+/* ── 실시간 화면 (자동화가 저장하는 그림) ── */
+.shotpane { flex: 1; min-height: 0; overflow: auto; display: grid; place-items: start center; background: var(--sunk); padding: 16px; }
+.shotpane img { max-width: 100%; height: auto; border: 1px solid var(--hair-2); border-radius: 8px; background: #fff; box-shadow: 0 1px 4px rgba(20, 20, 19, 0.1); }
+.livetag { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--accent); white-space: nowrap; }

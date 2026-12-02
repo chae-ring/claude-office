@@ -62,6 +62,14 @@ describe('미리보기 고르기', () => {
   });
 });
 
+describe('실시간 화면', () => {
+  it('자동화가 output/live.png 를 새로 저장하면 그 화면이 먼저 뜬다', () => {
+    const base = [{ path: 'output/post.md', is_dir: false, modified: 300 }, { path: 'output/live.png', is_dir: false, modified: 200 }];
+    expect(defaultPreview(previewCandidates(base))).toBe('output/post.md');
+    expect(defaultPreview(previewCandidates([base[0], { ...base[1], modified: 400 }]))).toBe('output/live.png');
+  });
+});
+
 describe('게시 주소', () => {
   it('글 앞부분의 첫 주소를 찾고 끝의 문장부호는 뗀다', () => {
     expect(firstUrl('게시: https://velog.io/@me/post-1.\n본문')).toBe('https://velog.io/@me/post-1');

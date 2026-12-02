@@ -35,6 +35,7 @@ export const mockFiles = async (): Promise<FileEntry[]> => [
   { path: 'docs/02-DESIGN.md', is_dir: false, size: 800, modified: 100 },
   { path: 'output', is_dir: true, size: 0, modified: 300 },
   { path: 'output/velog-post.md', is_dir: false, size: 900, modified: 300 },
+  { path: 'output/live.png', is_dir: false, size: 4000, modified: 500 },
 ];
 export const mockRead = async (p: string) =>
   p.startsWith('output/') ? '# 자동 작성한 글\n\n게시: https://velog.io/@me/example-post\n\n오늘 정리한 내용입니다.\n\n- 첫째 항목\n- 둘째 항목' : `# ${p}\n\n(미리보기 모의 내용)`;

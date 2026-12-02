@@ -81,37 +81,40 @@ function Preview({ project, busy }: { project: Project; busy: boolean }) {
   const list = useMemo(() => previewCandidates(files), [files]);
   const [sel, setSel] = useState<string | null>(null);
   const [doc, setDoc] = useState('');
+  const [shot, setShot] = useState<string | null>(null); // 그림 결과물 (실시간 화면 포함)
   const [link, setLink] = useState<string | null>(null);
   const [stamp, setStamp] = useState(0);
   const pick = sel && list.some((p) => p.path === sel) ? sel : defaultPreview(list);
+  const pickMod = list.find((p) => p.path === pick)?.modified ?? 0; // 파일이 바뀌면(자동화가 화면을 새로 저장하면) 다시 읽는다
 
   useEffect(() => { setSel(null); }, [project.id]);
   useEffect(() => {
-    if (!pick) { setDoc(''); setLink(null); return; }
+    if (!pick) { setDoc(''); setShot(null); setLink(null); return; }
     let live = true;
     (async () => {
       if (isImage(pick)) {
         const src = await readDataUrl(project.dir, pick);
-        if (live) { setLink(null); setDoc(`<!doctype html><meta charset="utf-8"><body style="margin:0;display:grid;place-items:center;min-height:100vh;background:#faf9f5"><img src="${src}" style="max-width:100%;max-height:100vh">`); }
+        if (live) { setLink(null); setShot(src); }
         return;
       }
       const raw = await readText(project.dir, pick);
       const html = /\.html?$/i.test(pick)
         ? await buildHtmlPreview(raw, pick, (p) => readText(project.dir, p))
         : `<!doctype html><meta charset="utf-8"><style>${DOC_CSS}</style>${markdownToHtml(raw)}`;
-      if (live) { setLink(firstUrl(raw)); setDoc(html); }
+      if (live) { setShot(null); setLink(firstUrl(raw)); setDoc(html); }
     })().catch((e) => live && setDoc(`<pre>${String(e)}</pre>`));
     return () => { live = false; };
-  }, [pick, project.dir, project.updatedAt, stamp]);
+  }, [pick, pickMod, project.dir, project.updatedAt, stamp]);
 
   return (
     <div className="previewpane">
       <div className="previewbar">
         <Select className="grow" value={pick ?? ''} placeholder="보여 줄 결과물이 없습니다" disabled={!list.length} options={list.map((p) => ({ value: p.path, label: p.path }))} onChange={setSel} />
+        {busy && pick && isImage(pick) && <span className="livetag"><i className="ub-dot" />실시간</span>}
         {link && <button onClick={() => void openUrl(link)} title={link}>게시된 곳 열기</button>}
         <button onClick={() => { refresh(); setStamp((x) => x + 1); }}>새로고침</button>
       </div>
-      {pick ? <iframe title="미리보기" sandbox="allow-scripts" srcDoc={doc} /> : <p className="empty">작업 결과물(글, 화면, 그림)이 만들어지면 여기서 볼 수 있습니다.</p>}
+      {pick && shot ? <div className="shotpane"><img src={shot} alt={pick} /></div> : pick ? <iframe title="미리보기" sandbox="allow-scripts" srcDoc={doc} /> : <p className="empty">작업 결과물(글, 화면, 그림)이 만들어지면 여기서 볼 수 있습니다.</p>}
     </div>
   );
 }
