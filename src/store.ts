@@ -92,7 +92,7 @@ interface Store {
   goHome: () => void;
   startWork: (ids: string[]) => void;
   openSession: (id: string) => void;
-  addSection: (name: string) => void;
+  addSection: (name: string) => string;
   renameSection: (id: string, name: string) => void;
   deleteSection: (id: string) => void;
   moveSession: (id: string, sectionId: string) => void;
@@ -153,7 +153,11 @@ export const useStore = create<Store>((set, get) => {
       set({ view: 'work', activeId: ids[0] ?? null });
     },
     openSession: (id) => set({ activeId: id }),
-    addSection: (name) => commit((d) => void d.sections.push({ id: uid('sec'), name: name.trim() || '새 섹션' })),
+    addSection(name) {
+      const id = uid('sec');
+      commit((d) => void d.sections.push({ id, name: name.trim() || '새 섹션' }));
+      return id;
+    },
     renameSection: (id, name) => commit((d) => { const x = d.sections.find((sec) => sec.id === id); if (x && name.trim()) x.name = name.trim(); }),
     deleteSection(id) {
       const gone = get().data.projects.filter((p) => p.sectionId === id).map((p) => p.id);

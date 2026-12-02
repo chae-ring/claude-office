@@ -341,3 +341,7 @@ button.primary:disabled { background: var(--hair-2); border-color: var(--hair-2)
 
 .confirmtext { margin: 0; line-height: 1.6; }
 .iconbtn.danger { color: var(--faint); margin-right: 0; }
+.secpick { display: flex; gap: 6px; align-items: center; }
+.secpick select { flex: 1; min-width: 0; }
+.pathrow { display: flex; gap: 6px; }
+.pathrow input { flex: 1; min-width: 0; }
