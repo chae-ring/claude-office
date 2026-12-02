@@ -33,7 +33,7 @@ describe('단계와 지침', () => {
     expect(roleForPhase('test')).toBe('tester');
   });
   it('팀 모드는 켰을 때만 위임을 안내한다', () => {
-    expect(buildGuide('dev', false, { team: false, saver: true })).not.toContain('Agent');
-    expect(buildGuide('dev', false, { team: true, saver: false })).toContain('Agent');
+    expect(buildGuide(false, { team: false, saver: true })).not.toContain('Agent');
+    expect(buildGuide(false, { team: true, saver: false })).toContain('Agent');
   });
 });

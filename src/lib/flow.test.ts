@@ -20,9 +20,9 @@ describe('parseMarkers', () => {
 
 describe('roleFromDescription', () => {
   it('"역할명: 할 일" 앞머리로 직원을 찾는다', () => {
-    expect(roleFromDescription('dev', '개발자: 로그인 구현')).toBe('builder');
-    expect(roleFromDescription('docs', '검토자: 오탈자 확인')).toBe('tester');
-    expect(roleFromDescription('dev', '아무거나')).toBe('lead');
+    expect(roleFromDescription('개발자: 로그인 구현')).toBe('builder');
+    expect(roleFromDescription('테스터: 오탈자 확인')).toBe('tester');
+    expect(roleFromDescription('아무거나')).toBe('lead');
   });
 });
 

@@ -1,14 +1,14 @@
 import { create } from 'zustand';
-import type { Activity, OfficeData, Phase, Project, ProjectKind, RateLimit, StaffState } from './types';
+import type { Activity, OfficeData, Phase, Project, RateLimit, Section, StaffState } from './types';
 import { claudeStatus, ensureProjectDir, loadData, runChat, saveData, type ClaudeStatus } from './lib/bridge';
-import { PROFILES, buildGuide, kickoffPrompt, roleForPhase, roleFromDescription, rolesOf, type RunOptions } from './lib/profiles';
+import { ALLOWED, TOOLS, buildGuide, kickoffPrompt, roleForPhase, roleFromDescription, rolesOf, type RunOptions } from './lib/profiles';
 import { limitsFor, loadSettings, saveSettings } from './lib/settings';
 
 export const uid = (p: string) => `${p}_${crypto.randomUUID()}`;
 const now = () => new Date().toISOString();
 const slug = (s: string) => s.trim().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 30) || 'project';
 const idle = (): StaffState => ({ status: 'idle', task: '', last: '', actions: 0 });
-const emptyStaff = (kind: ProjectKind): Record<string, StaffState> => Object.fromEntries(rolesOf(kind).map((r) => [r.id, idle()]));
+const emptyStaff = (): Record<string, StaffState> => Object.fromEntries(rolesOf().map((r) => [r.id, idle()]));
 const PHASE_IDS: Phase[] = ['plan', 'design', 'build', 'test', 'maintain'];
 const PHASE_NAME: Record<Phase, string> = { plan: '기획', design: '설계', build: '개발', test: '테스트', maintain: '유지보수' };
 
@@ -23,14 +23,57 @@ export function parseMarkers(text: string): { text: string; phase?: Phase; next?
   return { text: out, phase, next };
 }
 
-export interface NewProject {
-  kind: ProjectKind;
-  name: string;
-  goal: string;
-  /** 가져올 기존 폴더 (절대 경로) */
-  importDir?: string;
+export interface NewSession {
+  sectionId: string;
+  /** 비우면 프롬프트에서 만든다 */
+  title: string;
+  prompt: string;
+  /** 연결할 기존 폴더 (비우면 프롬프트 안의 경로를 찾는다) */
+  folder?: string;
   /** 그 폴더에서 하던 Claude 대화를 이어 간다 */
   continuePrev?: boolean;
+}
+
+const QUOTED_PATH = /["'“]([A-Za-z]:[\\/][^"'”\r\n]+)["'”]/; // 공백이 든 경로는 따옴표로 감싼다
+const BARE_PATH = /[A-Za-z]:[\\/][^\s"'<>|?*]*/;
+/** 프롬프트 안에 적힌 폴더 경로 (예: C:\work\myapp, "C:\my work\app") 를 찾는다. */
+export function findPath(text: string): string | undefined {
+  const q = text.match(QUOTED_PATH);
+  if (q) return q[1].trim();
+  const m = text.match(BARE_PATH);
+  return m ? m[0].replace(/[.,;:)\]]+$/, '') : undefined;
+}
+/** 세션 제목: 프롬프트 첫 줄(경로 제외) → 폴더 이름 → 기본값 */
+export function titleFrom(prompt: string, folder?: string): string {
+  const line = prompt.replace(QUOTED_PATH, '').replace(BARE_PATH, '').split('\n').map((l) => l.trim()).find(Boolean) ?? '';
+  const t = line.replace(/\s+/g, ' ').slice(0, 30).trim();
+  return t || folder?.split(/[\\/]/).filter(Boolean).pop() || '새 세션';
+}
+
+const DEFAULT_SECTIONS = ['프로젝트', '스터디', '과제'];
+const emptyData = (): OfficeData => ({
+  version: 3,
+  sections: DEFAULT_SECTIONS.map((name) => ({ id: uid('sec'), name })),
+  projects: [],
+  today: [],
+  usage: { inputTokens: 0, outputTokens: 0, cacheTokens: 0, costUsd: 0, runs: 0 },
+});
+
+/** 저장된 데이터를 현재 형식으로 올린다. v2(종류별 프로젝트) 는 섹션 하나로 모은다. */
+export function migrate(raw: unknown): OfficeData | null {
+  const d = raw as { version?: number; projects?: any[]; sections?: Section[]; today?: string[]; usage?: OfficeData['usage'] } | null;
+  if (!d || (d.version !== 2 && d.version !== 3)) return null;
+  const base = emptyData();
+  const sections = d.version === 3 && d.sections?.length ? d.sections : [{ id: uid('sec'), name: '기본' }];
+  const projects: Project[] = (d.projects ?? []).map((p) => ({
+    ...p,
+    sectionId: sections.some((x) => x.id === p.sectionId) ? p.sectionId : sections[0].id,
+    phase: p.phase ?? 'plan',
+    imported: p.imported ?? false,
+    suggestions: p.suggestions ?? [],
+    staff: { ...emptyStaff(), ...Object.fromEntries(Object.entries(p.staff ?? {}).map(([k, v]) => [k, { ...(v as StaffState), status: 'idle' as const }])) },
+  }));
+  return { ...base, version: 3, sections, projects, today: (d.today ?? []).filter((id) => projects.some((p) => p.id === id)), usage: d.usage ?? base.usage };
 }
 
 interface Store {
@@ -43,8 +86,18 @@ interface Store {
   settings: RunOptions;
   setSettings: (s: Partial<RunOptions>) => void;
   init: () => Promise<void>;
-  createProject: (n: NewProject) => Promise<Project>;
-  deleteProject: (id: string) => void;
+  /** 'home' = 섹션 · 오늘 작업 고르기, 'work' = 작업 창 */
+  view: 'home' | 'work';
+  activeId: string | null;
+  goHome: () => void;
+  startWork: (ids: string[]) => void;
+  openSession: (id: string) => void;
+  addSection: (name: string) => void;
+  renameSection: (id: string, name: string) => void;
+  deleteSection: (id: string) => void;
+  moveSession: (id: string, sectionId: string) => void;
+  createSession: (n: NewSession) => Promise<Project>;
+  deleteSession: (id: string) => void;
   send: (projectId: string, text: string, opts?: { prompt?: string; resume?: string }) => Promise<void>;
   stop: (projectId: string) => void;
 }
@@ -71,7 +124,9 @@ export const useStore = create<Store>((set, get) => {
 
   return {
     ready: false,
-    data: { version: 2, projects: [], usage: { inputTokens: 0, outputTokens: 0, cacheTokens: 0, costUsd: 0, runs: 0 } },
+    data: emptyData(),
+    view: 'home',
+    activeId: null,
     claude: null,
     rateLimits: {},
     running: [],
@@ -85,50 +140,59 @@ export const useStore = create<Store>((set, get) => {
 
     async init() {
       const [saved, claude] = await Promise.all([loadData().catch(() => null), claudeStatus().catch(() => ({ installed: false, version: '' }))]);
-      if (saved) {
-        // 이전 버전에서 만든 프로젝트에 새 필드를 채우고, 멈춘 상태를 푼다
-        for (const p of saved.projects) {
-          p.phase ??= 'plan';
-          p.imported ??= false;
-          p.suggestions ??= [];
-          p.staff = { ...emptyStaff(p.kind), ...Object.fromEntries(Object.entries(p.staff ?? {}).map(([k, v]) => [k, { ...v, status: 'idle' as const }])) };
-        }
-        set({ data: saved });
-      }
+      const data = migrate(saved);
+      if (data) set({ data });
       set({ claude, ready: true });
+      if (!data) commit(() => {}); // 첫 실행: 기본 섹션을 저장해 둔다
     },
 
-    async createProject(n) {
+    goHome: () => set({ view: 'home' }),
+    startWork(ids) {
+      commit((d) => void (d.today = ids));
+      set({ view: 'work', activeId: ids[0] ?? null });
+    },
+    openSession: (id) => set({ activeId: id }),
+    addSection: (name) => commit((d) => void d.sections.push({ id: uid('sec'), name: name.trim() || '새 섹션' })),
+    renameSection: (id, name) => commit((d) => { const x = d.sections.find((sec) => sec.id === id); if (x && name.trim()) x.name = name.trim(); }),
+    deleteSection(id) {
+      const gone = get().data.projects.filter((p) => p.sectionId === id).map((p) => p.id);
+      gone.forEach((g) => get().stop(g));
+      commit((d) => {
+        d.sections = d.sections.filter((x) => x.id !== id);
+        d.projects = d.projects.filter((p) => p.sectionId !== id); // 폴더의 파일은 지우지 않는다
+        d.today = d.today.filter((t) => !gone.includes(t));
+      });
+    },
+    moveSession: (id, sectionId) => patch(id, (p) => void (p.sectionId = sectionId)),
+
+    async createSession(n) {
       const id = uid('proj');
-      const imported = !!n.importDir;
-      const folderName = n.importDir?.split(/[\\/]/).filter(Boolean).pop() ?? '';
-      const name = n.name.trim() || folderName || PROFILES[n.kind].label;
+      const wanted = n.folder || findPath(n.prompt);
+      let linked: string | undefined = wanted;
+      if (wanted) { try { await ensureProjectDir(wanted); } catch { linked = undefined; } } // 없는 경로면 연결하지 않는다
+      const name = n.title.trim() || titleFrom(n.prompt, linked);
       const project: Project = {
-        id, kind: n.kind, name, goal: n.goal.trim(), imported, phase: 'plan', suggestions: [], staff: emptyStaff(n.kind),
-        dir: n.importDir ?? `projects/${slug(name)}-${id.slice(-6)}`,
+        id, sectionId: n.sectionId, name, goal: n.prompt.trim(), imported: !!linked, phase: 'plan', suggestions: [], staff: emptyStaff(),
+        dir: linked ?? `projects/${slug(name)}-${id.slice(-6)}`,
         sessionId: '', messages: [], activity: [], createdAt: now(), updatedAt: now(),
       };
-      await ensureProjectDir(project.dir);
-      commit((d) => void d.projects.unshift(project));
-      // 처음 한 말로 바로 시작한다: 기획부터 (가져온 폴더는 현황 파악부터)
-      if (project.goal || imported) {
-        void get().send(id, project.goal || '(기존 프로젝트를 가져왔어요)', {
-          prompt: kickoffPrompt(n.kind, project.goal, imported),
-          resume: imported && n.continuePrev ? '__continue__' : undefined,
-        });
-      }
+      if (!linked) await ensureProjectDir(project.dir);
+      commit((d) => { d.projects.unshift(project); d.today.push(id); });
+      set({ view: 'work', activeId: id });
+      void get().send(id, project.goal, { prompt: kickoffPrompt(project.goal, !!linked), resume: linked && n.continuePrev ? '__continue__' : undefined });
       return project;
     },
 
-    deleteProject(id) {
+    deleteSession(id) {
       get().stop(id);
-      commit((d) => void (d.projects = d.projects.filter((p) => p.id !== id))); // 폴더의 파일은 지우지 않는다
+      commit((d) => { d.projects = d.projects.filter((p) => p.id !== id); d.today = d.today.filter((t) => t !== id); });
+      if (get().activeId === id) set({ activeId: get().data.today[0] ?? null });
+      if (!get().data.today.length) set({ view: 'home' });
     },
 
     async send(projectId, text, opts) {
       const project = get().data.projects.find((p) => p.id === projectId);
       if (!project || get().running.includes(projectId) || !text.trim()) return;
-      const profile = PROFILES[project.kind];
       const ac = new AbortController();
       controllers.set(projectId, ac);
       set({ running: [...get().running, projectId] });
@@ -147,13 +211,13 @@ export const useStore = create<Store>((set, get) => {
       const { effort, maxBudget } = limitsFor(cfg);
       let curPhase: Phase = project.phase;
       const delegates = new Map<string, string>(); // 위임 tool_use id → 직원 id
-      const roleName = (id: string) => rolesOf(project.kind).find((r) => r.id === id)?.name ?? id;
+      const roleName = (id: string) => rolesOf().find((r) => r.id === id)?.name ?? id;
       let replyId = '';
       try {
         await runChat({
-          runId: uid('run'), prompt: opts?.prompt ?? text, project: project.dir, allowed: profile.allowed,
-          tools: cfg.team ? `${profile.tools},Agent` : profile.tools, effort, maxBudget,
-          guide: buildGuide(project.kind, project.imported, cfg),
+          runId: uid('run'), prompt: opts?.prompt ?? text, project: project.dir, allowed: ALLOWED,
+          tools: cfg.team ? `${TOOLS},Agent` : TOOLS, effort, maxBudget,
+          guide: buildGuide(project.imported, cfg),
           resume: opts?.resume ?? (project.sessionId || undefined), signal: ac.signal,
           onSession: (sid) => { if (sid && sid !== get().data.projects.find((p) => p.id === projectId)?.sessionId) patch(projectId, (p) => void (p.sessionId = sid)); },
           onText: (raw) => {
@@ -176,7 +240,7 @@ export const useStore = create<Store>((set, get) => {
             });
           },
           onDelegate: ({ id, description }) => {
-            const who = roleFromDescription(project.kind, description);
+            const who = roleFromDescription(description);
             delegates.set(id, who);
             const task = description.replace(/^[^:：]*[:：]\s*/, '') || description;
             patch(projectId, (p) => { const s = staffOf(p, who); s.status = 'working'; s.task = task; });

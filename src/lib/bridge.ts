@@ -59,11 +59,10 @@ export async function claudeStatus(): Promise<ClaudeStatus> {
   if (!inTauri) return { installed: false, version: '브라우저 미리보기' };
   return call('claude_status');
 }
-export async function loadData(): Promise<OfficeData | null> {
+export async function loadData(): Promise<unknown> {
   const raw = inTauri ? await call<string | null>('load_state') : localStorage.getItem(LS_KEY);
   if (!raw) return null;
-  const d = JSON.parse(raw) as { version?: number };
-  return d.version === 2 ? (d as OfficeData) : null; // v1(층·부서 구조)은 읽지 않고 새로 시작한다
+  return JSON.parse(raw) as unknown; // 형식 확인과 변환은 store 의 migrate 가 한다
 }
 export async function saveData(data: OfficeData): Promise<void> {
   const raw = JSON.stringify(data);

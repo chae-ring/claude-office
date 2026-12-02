@@ -1,4 +1,3 @@
-export type ProjectKind = 'automation' | 'dev' | 'docs';
 /** 기획 → 설계 → 개발 → 테스트 → 유지보수 */
 export type Phase = 'plan' | 'design' | 'build' | 'test' | 'maintain';
 
@@ -15,12 +14,12 @@ export interface Activity {
   kind: 'tool' | 'text' | 'done' | 'error';
   /** 도구 이름 (tool 일 때) */
   tool?: string;
-  /** 한 직원 id ('lead' 는 총괄) */
+  /** 담당 id ('lead' 는 총괄) */
   who?: string;
   label: string;
   detail?: string;
 }
-/** 직원 한 명의 지금 상태 */
+/** 담당 한 명의 지금 상태 */
 export interface StaffState {
   status: 'idle' | 'working';
   task: string;
@@ -28,13 +27,21 @@ export interface StaffState {
   last: string;
   actions: number;
 }
+export interface Section {
+  id: string;
+  name: string;
+}
+/** 작업 세션 하나. (코드에서는 Project 라는 이름을 그대로 쓴다) */
 export interface Project {
   id: string;
-  kind: ProjectKind;
+  sectionId: string;
+  /** 세션 제목 */
   name: string;
+  /** 처음 적은 프롬프트 */
   goal: string;
-  /** 상대 경로면 데이터 폴더 안, 절대 경로면 가져온 기존 폴더 */
+  /** 상대 경로면 데이터 폴더 안, 절대 경로면 연결한 기존 폴더 */
   dir: string;
+  /** 기존 폴더를 연결한 세션 */
   imported: boolean;
   phase: Phase;
   /** Claude 가 제안한 다음 말 (칩) */
@@ -62,7 +69,10 @@ export interface RateLimit {
   utilization?: number;
 }
 export interface OfficeData {
-  version: 2;
+  version: 3;
+  sections: Section[];
   projects: Project[];
+  /** 오늘 작업으로 고른 세션 */
+  today: string[];
   usage: Usage;
 }
