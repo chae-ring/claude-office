@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { browserAction, browserHide, browserShow, inTauri } from '../lib/bridge';
-import { IconButton, RefreshIcon } from './Icons';
+import { browserHide, browserShow, inTauri } from '../lib/bridge';
 
 /** 모달이나 떠 있는 목록이 열려 있는지. 앱 안 브라우저는 화면 맨 위에 겹쳐 그려지므로 그동안 가려야 한다. */
 function useOverlayOpen() {
@@ -47,9 +46,6 @@ export function BrowserView() {
 
   return (
     <div className="browserpane">
-      <div className="browserbar">
-        <IconButton label="새로고침" onClick={() => void browserAction('reload')}><RefreshIcon /></IconButton>
-      </div>
       <div ref={box} className="browserview">
         {!inTauri && <p className="empty">실제 앱에서는 이 자리에 브라우저가 나옵니다.</p>}
       </div>

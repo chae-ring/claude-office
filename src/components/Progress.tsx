@@ -123,12 +123,6 @@ function Preview({ project, busy }: { project: Project; busy: boolean }) {
 
   return (
     <div className="previewpane">
-      {!inBrowser && <div className="previewbar">
-        <Select className="grow" value={pick ?? ''} placeholder="보여 줄 결과물이 없습니다" options={list.map((p) => ({ value: p.path, label: p.path }))} onChange={setSel} />
-        {busy && pick && isImage(pick) && <span className="livetag"><i className="ub-dot" />실시간</span>}
-        {link && <button onClick={() => void openUrl(link)} title={link}>게시된 곳 열기</button>}
-        <button onClick={() => { refresh(); setStamp((x) => x + 1); }}>새로고침</button>
-      </div>}
       {inBrowser ? <BrowserView /> : pick && shot ? <div className="shotpane"><img src={shot} alt={pick} /></div> : pick ? <iframe title="미리보기" sandbox="allow-scripts" srcDoc={doc} /> : <p className="empty">작업 결과물(글, 화면, 그림)이 만들어지면 여기서 볼 수 있습니다.</p>}
     </div>
   );
