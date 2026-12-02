@@ -27,8 +27,8 @@ export default function App() {
   return (
     <div className="shell">
       <header className="topbar">
-        <div className="brand"><span className="mark">✱</span><b>클로드 오피스</b></div>
-        <button className="settingsbtn" aria-label="설정" title="설정" onClick={() => setSettings(true)}>⚙</button>
+        <div className="brand"><b>클로드 오피스</b></div>
+        <button className="settingsbtn" aria-label="설정" title="설정" onClick={() => setSettings(true)}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"><circle cx="12" cy="12" r="3.2" /><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7" /></svg></button>
       </header>
       <div className="app">
         <aside className="sidebar">

@@ -8,7 +8,7 @@ export function PhaseBar({ project }: { project: Project }) {
     <ol className="phasebar" aria-label="진행 단계">
       {PHASES.map((p, i) => (
         <li key={p.id} className={i < cur ? 'past' : i === cur ? 'now' : ''}>
-          <i>{i < cur ? '✓' : i + 1}</i>
+          <span className="num">{i + 1}</span>
           <span>{p.name}</span>
         </li>
       ))}
@@ -16,7 +16,7 @@ export function PhaseBar({ project }: { project: Project }) {
   );
 }
 
-/** 팀 카드: 누가 지금 무슨 일을 맡았는지 한눈에. */
+/** 누가 지금 무슨 일을 맡았는지. 단일 세션에서는 지금 단계의 담당이 일하는 것으로 보인다. */
 export function Team({ project }: { project: Project }) {
   return (
     <div className="team">
@@ -26,12 +26,11 @@ export function Team({ project }: { project: Project }) {
         return (
           <div key={r.id} className={`member ${working ? 'working' : ''}`}>
             <div className="mhead">
-              <span className="micon">{r.icon}</span>
-              <div><b>{r.name}</b><small>{r.duty}</small></div>
-              <i className={`mdot ${working ? 'on' : ''}`} title={working ? '일하는 중' : '대기'} />
+              <b>{r.name}</b>
+              <i className={`mdot ${working ? 'on' : ''}`} title={working ? '작업 중' : '대기'} />
             </div>
-            <p className="mtask">{working ? s?.task || '일하는 중…' : s?.last ? `방금: ${s.last}` : '대기 중'}</p>
-            {s && s.actions > 0 && <small className="mcount">이번 요청에서 {s.actions}번 작업</small>}
+            <small className="mduty">{r.duty}</small>
+            <p className="mtask">{working ? s?.task || '작업 중' : s?.last ? s.last : '—'}</p>
           </div>
         );
       })}

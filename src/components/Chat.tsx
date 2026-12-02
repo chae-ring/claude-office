@@ -23,7 +23,7 @@ export function Chat({ project }: { project: Project }) {
       <div className="msgs">
         {empty && (
           <div className="starter">
-            <p>무엇을 만들까요? 아래 예시를 눌러 시작하거나 직접 적어 주세요.</p>
+            <p>요청을 적어 시작하세요.</p>
             {PROFILES[project.kind].templates.map((t) => (
               <button key={t.title} className="chip" onClick={() => setText(t.prompt)}>{t.title}</button>
             ))}
@@ -32,7 +32,7 @@ export function Chat({ project }: { project: Project }) {
         {project.messages.map((m) => (
           <div key={m.id} className={`msg ${m.role}`}>{m.text}</div>
         ))}
-        {busy && <div className="msg assistant typing"><i /><i /><i /></div>}
+        {busy && <div className="msg working">작업 중…</div>}
         <div ref={end} />
       </div>
       {!busy && project.suggestions.length > 0 && (
