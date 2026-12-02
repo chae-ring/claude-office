@@ -181,3 +181,24 @@ button.danger { color: var(--err); }
 .ub-nums { margin-left: auto; display: flex; gap: 16px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .ub-nums b { color: var(--text); }
 .ub-dim { color: var(--faint); }
+
+/* 상단 바 · 설정 */
+.shell { grid-template-rows: auto minmax(0, 1fr) auto; }
+.topbar { display: flex; align-items: center; gap: 12px; padding: 0 14px; height: 44px; background: var(--side); border-bottom: 1px solid var(--hair); }
+.topbar .brand { display: flex; gap: 8px; align-items: center; padding: 0; margin-right: auto; }
+.topbar .brand b { font-family: var(--serif); font-size: 16px; font-weight: 500; }
+.topbar .mark { font-size: 20px; }
+.topbar .engine { padding: 2px 10px; border-radius: 99px; }
+.settingsbtn { border-color: transparent; background: transparent; color: var(--dim); }
+.settingsbtn:hover { background: var(--hair); color: var(--text); }
+.sidebar { padding-top: 14px; }
+.settings { width: min(460px, 100%); }
+.settings section { display: grid; gap: 8px; padding-bottom: 12px; border-bottom: 1px solid var(--hair); }
+.settings h4 { margin: 0; font-size: 12px; color: var(--faint); font-weight: 600; }
+.settings p { margin: 0; }
+.settings p.ok { color: var(--ok); }
+.settings p.err { color: var(--err); }
+.settings section > button { justify-self: start; }
+.seg { display: inline-flex; border: 1px solid var(--hair-2); border-radius: 8px; overflow: hidden; justify-self: start; }
+.seg button { border: 0; border-radius: 0; background: transparent; padding: 6px 18px; }
+.seg button.on { background: var(--accent); color: var(--accent-ink); font-weight: 600; }

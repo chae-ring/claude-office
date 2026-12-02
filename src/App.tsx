@@ -4,6 +4,7 @@ import { UsageBar } from './components/UsageBar';
 import { Chat } from './components/Chat';
 import { Progress } from './components/Progress';
 import { openPath } from './lib/bridge';
+import { Settings } from './components/Settings';
 import { KINDS, PROFILES } from './lib/profiles';
 import type { ProjectKind } from './types';
 
@@ -11,6 +12,7 @@ export default function App() {
   const { ready, init, data, claude, running, createProject, deleteProject } = useStore();
   const [selId, setSelId] = useState<string | null>(null);
   const [creating, setCreating] = useState<ProjectKind | null>(null);
+  const [settings, setSettings] = useState(false);
   const [theme, setTheme] = useState(() => localStorage.getItem('co-theme') ?? 'light');
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -23,9 +25,13 @@ export default function App() {
 
   return (
     <div className="shell">
+      <header className="topbar">
+        <div className="brand"><span className="mark">✱</span><b>클로드 오피스</b></div>
+        <span className={`engine ${claude?.installed ? 'ok' : 'bad'}`}>{claude?.installed ? 'Claude 연결됨' : '미리보기 모드'}</span>
+        <button className="settingsbtn" onClick={() => setSettings(true)}>⚙ 설정</button>
+      </header>
       <div className="app">
         <aside className="sidebar">
-          <div className="brand"><span className="mark">✱</span><div><b>클로드 오피스</b><small>일을 맡기는 곳</small></div></div>
           <div className="groups">
             {KINDS.map((k) => (
               <div key={k} className="group">
@@ -38,13 +44,6 @@ export default function App() {
                 {!data.projects.some((p) => p.kind === k) && <small className="faint">{PROFILES[k].tagline}</small>}
               </div>
             ))}
-          </div>
-          <div className="sidefoot">
-            <div className={`engine ${claude?.installed ? 'ok' : 'bad'}`}>{claude?.installed ? `Claude Code ${claude.version}` : 'Claude Code 를 찾지 못했어요 — 미리보기 모드'}</div>
-            <div className="row">
-              <button onClick={() => void openPath()}>데이터 폴더</button>
-              <button onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? '밝게' : '어둡게'}</button>
-            </div>
           </div>
         </aside>
 
@@ -75,6 +74,7 @@ export default function App() {
         )}
       </div>
       <UsageBar />
+      {settings && <Settings close={() => setSettings(false)} theme={theme} setTheme={setTheme} />}
       {creating && (
         <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && setCreating(null)}>
           <form className="modal" onSubmit={async (e) => {
