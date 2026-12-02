@@ -31,6 +31,22 @@ export interface Section {
   id: string;
   name: string;
 }
+/** Claude 가 사용자에게 받아야 하는 정보 한 칸 (아이디, 비밀번호 등) */
+export interface AskField {
+  label: string;
+  /** 비밀번호처럼 가려서 받고 대화 기록에도 남기지 않는다 */
+  secret: boolean;
+}
+/** 지난 대화. 현재 대화는 Project 의 messages · sessionId 에 있고, 바꿀 때 서로 맞바꾼다. */
+export interface SavedChat {
+  id: string;
+  title: string;
+  messages: ChatMessage[];
+  sessionId: string;
+  agent?: 'claude' | 'codex' | 'gemini';
+  suggestions: string[];
+  updatedAt: string;
+}
 /** 작업 세션 하나. (코드에서는 Project 라는 이름을 그대로 쓴다) */
 export interface Project {
   id: string;
@@ -52,6 +68,10 @@ export interface Project {
   /** sessionId 를 만든 모델 (없으면 claude) */
   agent?: 'claude' | 'codex' | 'gemini';
   messages: ChatMessage[];
+  /** 지난 대화 목록 (최근 것이 앞) */
+  history?: SavedChat[];
+  /** Claude 가 요청한 입력 칸. 있으면 입력 창을 띄운다 */
+  ask?: AskField[];
   activity: Activity[];
   createdAt: string;
   updatedAt: string;

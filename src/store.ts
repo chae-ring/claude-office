@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { Activity, OfficeData, Phase, Project, RateLimit, Section, StaffState } from './types';
+import type { Activity, AskField, OfficeData, Phase, Project, RateLimit, SavedChat, Section, StaffState } from './types';
 import { agentStatus, ensureProjectDir, loadData, runChat, saveData, type AgentStatus } from './lib/bridge';
 import { ALLOWED, TOOLS, buildGuide, kickoffPrompt, roleForPhase, roleFromDescription, rolesOf, type RunOptions } from './lib/profiles';
 import { PROVIDERS, limitsFor, loadSettings, saveSettings, type Provider, type Settings } from './lib/settings';
@@ -7,20 +7,31 @@ import { PROVIDERS, limitsFor, loadSettings, saveSettings, type Provider, type S
 export const uid = (p: string) => `${p}_${crypto.randomUUID()}`;
 const now = () => new Date().toISOString();
 const slug = (s: string) => s.trim().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 30) || 'project';
+/** 현재 대화를 목록에 넣을 형태로. 제목은 첫 요청에서 따온다. */
+export const chatOf = (p: Project): SavedChat => ({
+  id: uid('chat'),
+  title: (p.messages.find((m) => m.role === 'user')?.text ?? '대화').replace(/\s+/g, ' ').slice(0, 28),
+  messages: p.messages, sessionId: p.sessionId, agent: p.agent, suggestions: p.suggestions, updatedAt: now(),
+});
 const idle = (): StaffState => ({ status: 'idle', task: '', last: '', actions: 0 });
 const emptyStaff = (): Record<string, StaffState> => Object.fromEntries(rolesOf().map((r) => [r.id, idle()]));
 const PHASE_IDS: Phase[] = ['plan', 'design', 'build', 'test', 'maintain'];
 const PHASE_NAME: Record<Phase, string> = { plan: '기획', design: '설계', build: '개발', test: '테스트', maintain: '유지보수' };
 
-/** 응답에서 [[PHASE:x]] · [[NEXT: a | b]] 표식을 떼어 낸다. */
-export function parseMarkers(text: string): { text: string; phase?: Phase; next?: string[] } {
+/** 응답에서 [[PHASE:x]] · [[NEXT: a | b]] · [[ASK: 아이디 | 비밀번호!]] 표식을 떼어 낸다. 라벨 끝의 ! 는 가려서 받는 칸. */
+export function parseMarkers(text: string): { text: string; phase?: Phase; next?: string[]; ask?: AskField[] } {
   let phase: Phase | undefined;
   let next: string[] | undefined;
+  let ask: AskField[] | undefined;
   const out = text
     .replace(/\[\[PHASE:\s*(\w+)\s*\]\]/g, (_, p: string) => ((phase = PHASE_IDS.find((x) => x === p.toLowerCase()) ?? phase), ''))
     .replace(/\[\[NEXT:\s*([^\]]*)\]\]/g, (_, n: string) => ((next = n.split('|').map((x) => x.trim()).filter(Boolean).slice(0, 3)), ''))
+    .replace(/\[\[ASK:\s*([^\]]*)\]\]/g, (_, a: string) => {
+      ask = a.split('|').map((x) => x.trim()).filter(Boolean).slice(0, 5).map((x) => ({ label: x.replace(/!+$/, '').trim(), secret: x.endsWith('!') }));
+      return '';
+    })
     .trim();
-  return { text: out, phase, next };
+  return { text: out, phase, next, ask: ask?.length ? ask : undefined };
 }
 
 export interface NewSession {
@@ -101,6 +112,14 @@ interface Store {
   createSession: (n: NewSession) => Promise<Project>;
   deleteSession: (id: string) => void;
   send: (projectId: string, text: string, opts?: { prompt?: string; resume?: string }) => Promise<void>;
+  /** 새 대화를 연다 (지금 대화는 목록에 남는다) */
+  newChat: (projectId: string) => void;
+  /** 지난 대화를 현재 대화로 연다 */
+  openChat: (projectId: string, chatId: string) => void;
+  deleteChat: (projectId: string, chatId: string) => void;
+  /** Claude 가 요청한 정보를 보낸다. 가려서 받은 값은 대화 기록에 남기지 않는다. */
+  answerAsk: (projectId: string, values: string[]) => Promise<void>;
+  dismissAsk: (projectId: string) => void;
   stop: (projectId: string) => void;
 }
 
@@ -193,6 +212,33 @@ export const useStore = create<Store>((set, get) => {
       return project;
     },
 
+    newChat(id) {
+      if (get().running.includes(id)) return;
+      patch(id, (p) => {
+        if (p.messages.length) p.history = [chatOf(p), ...(p.history ?? [])].slice(0, 30);
+        p.messages = []; p.sessionId = ''; p.agent = undefined; p.suggestions = []; p.ask = undefined;
+      });
+    },
+    openChat(id, chatId) {
+      if (get().running.includes(id)) return;
+      patch(id, (p) => {
+        const target = p.history?.find((c) => c.id === chatId);
+        if (!target) return;
+        const rest = (p.history ?? []).filter((c) => c.id !== chatId);
+        p.history = p.messages.length ? [chatOf(p), ...rest] : rest;
+        p.messages = target.messages; p.sessionId = target.sessionId; p.agent = target.agent; p.suggestions = target.suggestions; p.ask = undefined;
+      });
+    },
+    deleteChat: (id, chatId) => patch(id, (p) => void (p.history = (p.history ?? []).filter((c) => c.id !== chatId))),
+    dismissAsk: (id) => patch(id, (p) => void (p.ask = undefined)),
+    async answerAsk(id, values) {
+      const fields = get().data.projects.find((p) => p.id === id)?.ask;
+      if (!fields) return;
+      const shown = fields.map((f, i) => `${f.label}: ${f.secret ? '••••••••' : values[i] ?? ''}`).join('\n');
+      const real = fields.map((f, i) => `${f.label}: ${values[i] ?? ''}`).join('\n');
+      await get().send(id, shown, { prompt: `요청한 정보를 알려줄게. 이 값은 기록하지 말고 지금 작업에만 써.\n${real}` });
+    },
+
     deleteSession(id) {
       get().stop(id);
       commit((d) => { d.projects = d.projects.filter((p) => p.id !== id); d.today = d.today.filter((t) => t !== id); });
@@ -210,6 +256,7 @@ export const useStore = create<Store>((set, get) => {
       patch(projectId, (p) => {
         p.messages.push({ id: uid('msg'), role: 'user', text, at: now() });
         p.suggestions = [];
+        p.ask = undefined;
         for (const s of Object.values(p.staff)) Object.assign(s, idle());
         const first = teamOn() ? 'lead' : roleForPhase(p.phase);
         staffOf(p, first).status = 'working';
@@ -243,6 +290,7 @@ export const useStore = create<Store>((set, get) => {
               act(projectId, { kind: 'text', who: 'lead', label: `단계 시작: ${PHASE_NAME[m.phase]}` });
             }
             if (m.next) patch(projectId, (p) => void (p.suggestions = m.next!));
+            if (m.ask) patch(projectId, (p) => void (p.ask = m.ask));
             if (!m.text) return;
             patch(projectId, (p) => {
               const last = p.messages.find((x) => x.id === replyId);

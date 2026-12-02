@@ -8,6 +8,10 @@ export async function mockChat(req: ChatRequest): Promise<void> {
       req.signal?.addEventListener('abort', () => (clearTimeout(t), rej(new Error('사용자가 작업을 중지했습니다.'))), { once: true });
     });
   req.onSession?.('mock-session');
+  if (/로그인|계정/.test(req.prompt)) {
+    req.onText?.('[[PHASE:plan]]\n(미리보기) 로그인 정보가 필요해요.\n[[ASK: 아이디 | 비밀번호!]]');
+    return;
+  }
   req.onText?.('[[PHASE:plan]]\n(미리보기) 기획부터 시작할게요. 팀에 일을 나눌게요.');
   await wait(500);
   req.onDelegate?.({ id: 'a1', description: '기획자: 요구사항 정리' });

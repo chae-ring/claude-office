@@ -7,6 +7,7 @@ import { Home } from './components/Home';
 import { Settings } from './components/Settings';
 import { NewSessionDialog } from './components/NewSession';
 import { Confirm, type Ask } from './components/Confirm';
+import { AskDialog } from './components/AskDialog';
 import { EditableText } from './components/EditableText';
 import { FolderIcon, IconButton, PlusIcon, TrashIcon } from './components/Icons';
 import { openPath } from './lib/bridge';
@@ -73,6 +74,7 @@ export default function App() {
 
       <UsageBar />
       {settings && <Settings close={() => setSettings(false)} theme={theme} setTheme={setTheme} />}
+      {inWork && project.ask?.length ? <AskDialog key={`${project.id}:${project.ask.map((f) => f.label).join('|')}`} project={project} /> : null}
       {ask && <Confirm ask={ask} close={() => setAsk(null)} />}
       {newIn && <NewSessionDialog sectionId={newIn} close={() => setNewIn(null)} />}
     </div>

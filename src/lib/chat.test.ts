@@ -1,0 +1,79 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mem = new Map<string, string>();
+vi.stubGlobal('localStorage', { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v), removeItem: (k: string) => void mem.delete(k) });
+
+const { useStore, parseMarkers } = await import('../store');
+const msg = (id: string, role: 'user' | 'assistant', text: string) => ({ id, role, text, at: '2026-01-01T00:00:00Z' });
+
+const project = () => ({
+  id: 'a', sectionId: 's', name: 'a', goal: '', dir: 'projects/a', imported: false, phase: 'plan' as const, suggestions: ['다음'], staff: {}, sessionId: 'sess-1', agent: 'claude' as const,
+  messages: [msg('1', 'user', '메모 앱 만들어줘'), msg('2', 'assistant', '기획을 시작할게요')], activity: [], createdAt: '', updatedAt: '',
+});
+const cur = () => useStore.getState().data.projects[0];
+
+beforeEach(() => {
+  useStore.setState({
+    view: 'work', activeId: 'a', running: [],
+    data: { version: 3, sections: [{ id: 's', name: 's' }], projects: [project()], today: ['a'], usage: { inputTokens: 0, outputTokens: 0, cacheTokens: 0, costUsd: 0, runs: 0 } },
+  });
+});
+
+describe('정보 요청 표식', () => {
+  it('[[ASK]] 를 칸으로 바꾸고 ! 는 비밀 칸으로 본다', () => {
+    const m = parseMarkers('로그인이 필요해요.\n[[ASK: 아이디 | 비밀번호!]]');
+    expect(m.text).toBe('로그인이 필요해요.');
+    expect(m.ask).toEqual([{ label: '아이디', secret: false }, { label: '비밀번호', secret: true }]);
+  });
+  it('표식이 없으면 ask 도 없다', () => {
+    expect(parseMarkers('그냥 답').ask).toBeUndefined();
+  });
+});
+
+describe('대화 여러 개', () => {
+  it('새 대화를 열면 지금 대화는 목록에 남고 현재 대화는 비워진다', () => {
+    useStore.getState().newChat('a');
+    expect(cur().messages).toEqual([]);
+    expect(cur().sessionId).toBe('');
+    expect(cur().history).toHaveLength(1);
+    expect(cur().history![0].title).toBe('메모 앱 만들어줘');
+    expect(cur().history![0].sessionId).toBe('sess-1');
+  });
+  it('비어 있는 대화는 목록에 쌓지 않는다', () => {
+    useStore.getState().newChat('a');
+    useStore.getState().newChat('a');
+    expect(cur().history).toHaveLength(1);
+  });
+  it('지난 대화를 열면 현재 대화와 맞바뀐다', () => {
+    useStore.getState().newChat('a');
+    useStore.setState((s) => ({ data: { ...s.data, projects: [{ ...s.data.projects[0], messages: [msg('9', 'user', '다른 일'), msg('10', 'assistant', '네')], sessionId: 'sess-2' }] } }));
+    const past = cur().history![0];
+    useStore.getState().openChat('a', past.id);
+    expect(cur().messages[0].text).toBe('메모 앱 만들어줘');
+    expect(cur().sessionId).toBe('sess-1');
+    expect(cur().history).toHaveLength(1);
+    expect(cur().history![0].title).toBe('다른 일');
+  });
+  it('작업 중에는 대화를 바꾸지 못한다', () => {
+    useStore.setState({ running: ['a'] });
+    useStore.getState().newChat('a');
+    expect(cur().messages).toHaveLength(2);
+  });
+  it('지난 대화를 지운다', () => {
+    useStore.getState().newChat('a');
+    useStore.getState().deleteChat('a', cur().history![0].id);
+    expect(cur().history).toEqual([]);
+  });
+});
+
+describe('정보 입력 보내기', () => {
+  it('비밀 칸은 대화 기록에 남기지 않고 Claude 에게만 보낸다', async () => {
+    const send = vi.fn(async () => {});
+    useStore.setState((s) => ({ send, data: { ...s.data, projects: [{ ...s.data.projects[0], ask: [{ label: '아이디', secret: false }, { label: '비밀번호', secret: true }] }] } }));
+    await useStore.getState().answerAsk('a', ['kim', 'p@ss']);
+    const [, shown, opts] = send.mock.calls[0] as unknown as [string, string, { prompt: string }];
+    expect(shown).toBe('아이디: kim\n비밀번호: ••••••••');
+    expect(shown).not.toContain('p@ss');
+    expect(opts.prompt).toContain('비밀번호: p@ss');
+  });
+});

@@ -379,3 +379,52 @@ button.primary:disabled { background: var(--hair-2); border-color: var(--hair-2)
 .model em { font-style: normal; font-size: 12px; color: var(--faint); white-space: nowrap; }
 .model em.ok { color: var(--ok); }
 .opt.off { opacity: 0.55; }
+
+/* ── 직접 그린 선택 상자 · 떠 있는 상자 · 체크박스 ── */
+.select { display: inline-flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; width: 100%; text-align: left; padding: 8px 10px; border: 1px solid var(--hair-2); background: var(--bg); border-radius: 6px; color: var(--text); font: inherit; }
+.select:hover:not(:disabled) { background: var(--sunk); }
+.select.open, .select:focus-visible { border-color: var(--accent); outline: none; box-shadow: 0 0 0 1px var(--accent); }
+.select:disabled { color: var(--faint); cursor: default; }
+.select > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.select .ph { color: var(--faint); }
+.select svg { flex: none; color: var(--faint); }
+.select.grow { flex: 1; background: var(--raise); padding: 5px 10px; }
+.select.mover { width: auto; border-color: transparent; background: transparent; color: var(--faint); font-size: 12px; padding: 4px 6px; opacity: 0; }
+.section li:hover .select.mover, .select.mover.open, .select.mover:focus-visible { opacity: 1; }
+.select.mover:hover { background: var(--hair); color: var(--text); }
+.popover { position: fixed; z-index: 100; background: var(--raise); border: 1px solid var(--hair-2); border-radius: 8px; box-shadow: 0 6px 24px rgba(20, 20, 19, 0.16); padding: 4px; max-width: 360px; max-height: 320px; overflow: auto; }
+.optlist { list-style: none; margin: 0; padding: 0; display: grid; gap: 1px; }
+.optlist li { padding: 7px 10px; border-radius: 5px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.optlist li.hi { background: var(--sunk); }
+.optlist li.sel { color: var(--accent); font-weight: 600; }
+.optlist li.none { color: var(--faint); cursor: default; }
+:root[data-theme="dark"] .popover { box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5); }
+
+input[type="checkbox"] { appearance: none; -webkit-appearance: none; width: 16px; height: 16px; border: 1.5px solid var(--hair-2); border-radius: 4px; background: var(--bg); display: inline-grid; place-content: center; cursor: pointer; flex: none; }
+input[type="checkbox"]:hover:not(:disabled) { border-color: var(--accent); }
+input[type="checkbox"]:checked, input[type="checkbox"]:indeterminate { background: var(--accent); border-color: var(--accent); }
+input[type="checkbox"]:checked::after { content: ''; width: 8px; height: 4px; border: solid #fff; border-width: 0 0 2px 2px; transform: rotate(-45deg) translate(1px, -1px); }
+input[type="checkbox"]:indeterminate::after { content: ''; width: 8px; height: 2px; background: #fff; }
+input[type="checkbox"]:disabled { opacity: 0.45; cursor: default; }
+
+/* ── 대화 머리글 · 목록 ── */
+.panetools { display: inline-flex; align-items: center; gap: 2px; }
+.panetools small { margin-right: 6px; }
+.anchor { display: inline-flex; }
+.chatlist { display: grid; gap: 2px; min-width: 260px; }
+.chatrow { display: flex; align-items: center; gap: 4px; border-radius: 6px; }
+.chatrow:hover { background: var(--sunk); }
+.chatrow .pick { flex: 1; min-width: 0; display: grid; gap: 1px; text-align: left; border: 0; background: transparent; padding: 7px 10px; }
+.chatrow.cur { display: grid; gap: 1px; padding: 7px 10px; background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.chatrow .ct { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chatrow small { color: var(--faint); font-size: 11px; }
+.chatrow .iconbtn { opacity: 0; }
+.chatrow:hover .iconbtn { opacity: 1; }
+.chatlist .none { margin: 0; padding: 10px; color: var(--faint); }
+
+/* ── 정보 입력 창 ── */
+.askform { width: min(420px, 100%); }
+.askfield { display: grid; gap: 4px; }
+.askinput { display: flex; gap: 6px; align-items: center; }
+.askinput input { flex: 1; }
+.askform .faint { margin: 0; }
