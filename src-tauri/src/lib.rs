@@ -1,0 +1,236 @@
+use serde::Serialize;
+use std::collections::HashMap;
+use std::io::{BufRead, BufReader, Write};
+use std::path::{Component, Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::sync::{Arc, Mutex};
+use tauri::ipc::Channel;
+use tauri::{Manager, State};
+
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
+
+#[derive(Default)]
+struct Runs(Mutex<HashMap<String, Arc<Mutex<Child>>>>);
+
+#[derive(Serialize)]
+struct ClaudeStatus {
+    installed: bool,
+    version: String,
+}
+
+#[derive(Serialize)]
+struct Entry {
+    path: String,
+    is_dir: bool,
+    size: u64,
+}
+
+fn data_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    let base = app.path().document_dir().map_err(|e| e.to_string())?;
+    let dir = base.join("ClaudeOffice");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    Ok(dir)
+}
+
+fn claude_cmd() -> Command {
+    let mut c = Command::new("claude");
+    #[cfg(windows)]
+    c.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    c
+}
+
+/// 상대 경로만 허용한다 (`..` · 절대 경로 · 드라이브 접두어 거부).
+fn safe_join(root: &Path, rel: &str) -> Result<PathBuf, String> {
+    let p = Path::new(rel);
+    if p.components().any(|c| !matches!(c, Component::Normal(_))) {
+        return Err(format!("허용되지 않는 경로: {rel}"));
+    }
+    Ok(root.join(p))
+}
+
+#[tauri::command]
+fn claude_status() -> ClaudeStatus {
+    match claude_cmd().arg("--version").output() {
+        Ok(o) if o.status.success() => ClaudeStatus {
+            installed: true,
+            version: String::from_utf8_lossy(&o.stdout).trim().to_string(),
+        },
+        _ => ClaudeStatus { installed: false, version: String::new() },
+    }
+}
+
+#[tauri::command]
+fn load_state(app: tauri::AppHandle) -> Result<Option<String>, String> {
+    let f = data_dir(&app)?.join("office.json");
+    match std::fs::read_to_string(&f) {
+        Ok(s) => Ok(Some(s)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+#[tauri::command]
+fn save_state(app: tauri::AppHandle, json: String) -> Result<(), String> {
+    let dir = data_dir(&app)?;
+    let tmp = dir.join("office.json.tmp");
+    std::fs::write(&tmp, json).map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, dir.join("office.json")).map_err(|e| e.to_string()) // 쓰다 끊겨도 기존 파일이 남는다
+}
+
+/// 프로젝트 폴더를 만들고 절대 경로를 돌려준다.
+#[tauri::command]
+fn ensure_project_dir(app: tauri::AppHandle, project: String) -> Result<String, String> {
+    let dir = safe_join(&data_dir(&app)?, &project)?;
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    Ok(dir.to_string_lossy().into_owned())
+}
+
+fn walk(root: &Path, dir: &Path, depth: u32, out: &mut Vec<Entry>) {
+    if depth > 4 || out.len() >= 600 {
+        return;
+    }
+    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    let mut items: Vec<_> = rd.flatten().collect();
+    items.sort_by_key(|e| e.file_name());
+    for e in items {
+        let name = e.file_name().to_string_lossy().into_owned();
+        if matches!(name.as_str(), "node_modules" | ".git" | "target" | ".claude" | "__pycache__") {
+            continue;
+        }
+        let Ok(meta) = e.metadata() else { continue };
+        let rel = e.path().strip_prefix(root).unwrap_or(&e.path()).to_string_lossy().replace('\\', "/");
+        out.push(Entry { path: rel, is_dir: meta.is_dir(), size: meta.len() });
+        if meta.is_dir() {
+            walk(root, &e.path(), depth + 1, out);
+        }
+    }
+}
+
+#[tauri::command]
+fn list_files(app: tauri::AppHandle, project: String) -> Result<Vec<Entry>, String> {
+    let root = safe_join(&data_dir(&app)?, &project)?;
+    let mut out = Vec::new();
+    walk(&root, &root, 0, &mut out);
+    Ok(out)
+}
+
+#[tauri::command]
+fn read_text(app: tauri::AppHandle, project: String, path: String) -> Result<String, String> {
+    let root = safe_join(&data_dir(&app)?, &project)?;
+    let f = safe_join(&root, &path)?;
+    let meta = std::fs::metadata(&f).map_err(|e| e.to_string())?;
+    if meta.len() > 400_000 {
+        return Err("파일이 너무 커서 미리볼 수 없습니다.".into());
+    }
+    let bytes = std::fs::read(&f).map_err(|e| e.to_string())?;
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+#[tauri::command]
+fn open_path(app: tauri::AppHandle, project: Option<String>) -> Result<(), String> {
+    let root = data_dir(&app)?;
+    let dir = match project {
+        Some(p) => safe_join(&root, &p)?,
+        None => root,
+    };
+    #[cfg(windows)]
+    Command::new("explorer").arg(dir).spawn().map_err(|e| e.to_string())?;
+    #[cfg(not(windows))]
+    let _ = dir;
+    Ok(())
+}
+
+/// 대화 한 턴을 돈다. 프로젝트 폴더에서 일하며, 도구 범위는 프로젝트 종류가 정한다.
+/// 사용자의 CLAUDE.md · 스킬 · 훅 · MCP · 설정은 읽지 않는다(--safe-mode, --setting-sources "").
+#[tauri::command]
+async fn run_claude(
+    app: tauri::AppHandle,
+    runs: State<'_, Runs>,
+    run_id: String,
+    prompt: String,
+    project: String,
+    tools: String,
+    allowed: String,
+    append_prompt: String,
+    resume: Option<String>,
+    on_line: Channel<String>,
+) -> Result<i32, String> {
+    let cwd = safe_join(&data_dir(&app)?, &project)?;
+    std::fs::create_dir_all(&cwd).map_err(|e| e.to_string())?;
+
+    let mut cmd = claude_cmd();
+    cmd.args([
+        "-p", "--output-format", "stream-json", "--verbose",
+        "--safe-mode", "--setting-sources", "", "--permission-mode", "acceptEdits",
+        "--tools",
+    ])
+    .arg(&tools);
+    if !allowed.trim().is_empty() {
+        cmd.arg("--allowedTools").arg(&allowed);
+    }
+    if !append_prompt.trim().is_empty() {
+        cmd.arg("--append-system-prompt").arg(&append_prompt);
+    }
+    if let Some(id) = resume.filter(|s| !s.is_empty()) {
+        cmd.arg("--resume").arg(id);
+    }
+    cmd.current_dir(&cwd).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+
+    let mut child = cmd.spawn().map_err(|e| format!("claude 를 실행하지 못했습니다: {e}"))?;
+    let mut stdin = child.stdin.take().ok_or("stdin 없음")?;
+    let stdout = child.stdout.take().ok_or("stdout 없음")?;
+    let stderr = child.stderr.take().ok_or("stderr 없음")?;
+    let child = Arc::new(Mutex::new(child));
+    runs.0.lock().unwrap().insert(run_id.clone(), child.clone());
+
+    let child2 = child.clone();
+    let (code, tail) = tauri::async_runtime::spawn_blocking(move || {
+        let _ = stdin.write_all(prompt.as_bytes());
+        drop(stdin);
+        let err_thread = std::thread::spawn(move || {
+            let mut tail = String::new();
+            for l in BufReader::new(stderr).lines().map_while(Result::ok) {
+                tail.push_str(&l);
+                tail.push('\n');
+                if tail.len() > 4000 {
+                    let cut = tail.len() - 4000;
+                    tail = tail.chars().skip(cut).collect();
+                }
+            }
+            tail
+        });
+        for l in BufReader::new(stdout).lines().map_while(Result::ok) {
+            let _ = on_line.send(l);
+        }
+        let code = child2.lock().unwrap().wait().map(|s| s.code().unwrap_or(-1)).unwrap_or(-1);
+        (code, err_thread.join().unwrap_or_default())
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+
+    runs.0.lock().unwrap().remove(&run_id);
+    if code != 0 && code != -1 {
+        return Err(format!("Claude 종료 코드 {code}: {}", tail.trim()));
+    }
+    Ok(code)
+}
+
+#[tauri::command]
+fn cancel_claude(runs: State<'_, Runs>, run_id: String) {
+    if let Some(c) = runs.0.lock().unwrap().get(&run_id) {
+        let _ = c.lock().unwrap().kill();
+    }
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .manage(Runs::default())
+        .invoke_handler(tauri::generate_handler![
+            claude_status, load_state, save_state, ensure_project_dir, list_files, read_text,
+            open_path, run_claude, cancel_claude
+        ])
+        .run(tauri::generate_context!())
+        .expect("클로드 오피스를 시작하지 못했습니다");
+}
