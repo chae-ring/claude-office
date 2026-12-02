@@ -6,12 +6,14 @@ import { Progress } from './components/Progress';
 import { Home } from './components/Home';
 import { Settings } from './components/Settings';
 import { NewSessionDialog } from './components/NewSession';
+import { Confirm, type Ask } from './components/Confirm';
 import { openPath } from './lib/bridge';
 
 export default function App() {
   const { ready, init, data, running, view, activeId, goHome, openSession, deleteSession } = useStore();
   const [newIn, setNewIn] = useState<string | null>(null); // 새 세션을 만들 섹션 id
   const [settings, setSettings] = useState(false);
+  const [ask, setAsk] = useState<Ask | null>(null);
   const [theme, setTheme] = useState(() => localStorage.getItem('co-theme') ?? 'light');
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -56,7 +58,7 @@ export default function App() {
               <div><span className="kindtag">{sectionName(project.sectionId)}</span><h1>{project.name}</h1>{project.imported && <p className="path">{project.dir}</p>}</div>
               <div className="actions">
                 <button onClick={() => void openPath(project.dir)}>폴더 열기</button>
-                <button className="danger" onClick={() => confirm(`'${project.name}' 세션을 목록에서 지울까요? 폴더의 파일은 남습니다.`) && deleteSession(project.id)}>삭제</button>
+                <button className="danger" onClick={() => setAsk({ message: `'${project.name}' 세션을 목록에서 지울까요? 폴더의 파일은 남습니다.`, yes: '삭제', onYes: () => deleteSession(project.id) })}>삭제</button>
               </div>
             </header>
             <Progress project={project} />
@@ -64,11 +66,12 @@ export default function App() {
           <Chat project={project} />
         </div>
       ) : (
-        <Home onNew={setNewIn} />
+        <Home onNew={setNewIn} onAsk={setAsk} />
       )}
 
       <UsageBar />
       {settings && <Settings close={() => setSettings(false)} theme={theme} setTheme={setTheme} />}
+      {ask && <Confirm ask={ask} close={() => setAsk(null)} />}
       {newIn && <NewSessionDialog sectionId={newIn} close={() => setNewIn(null)} />}
     </div>
   );

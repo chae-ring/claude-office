@@ -322,3 +322,4 @@ button.lite.danger:hover { color: var(--err); }
 .row2 > div { display: grid; gap: 4px; }
 .modal select { background: var(--bg); border: 1px solid var(--hair-2); border-radius: 6px; padding: 8px 10px; width: 100%; color: var(--text); }
 .modal.wide textarea { min-height: 110px; }
+.confirmtext { margin: 0; line-height: 1.6; }
