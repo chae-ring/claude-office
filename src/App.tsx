@@ -7,10 +7,12 @@ import { Home } from './components/Home';
 import { Settings } from './components/Settings';
 import { NewSessionDialog } from './components/NewSession';
 import { Confirm, type Ask } from './components/Confirm';
+import { EditableText } from './components/EditableText';
+import { FolderIcon, IconButton, PlusIcon, TrashIcon } from './components/Icons';
 import { openPath } from './lib/bridge';
 
 export default function App() {
-  const { ready, init, data, running, view, activeId, goHome, openSession, deleteSession } = useStore();
+  const { ready, init, data, running, view, activeId, goHome, openSession, deleteSession, renameSession } = useStore();
   const [newIn, setNewIn] = useState<string | null>(null); // 새 세션을 만들 섹션 id
   const [settings, setSettings] = useState(false);
   const [ask, setAsk] = useState<Ask | null>(null);
@@ -19,7 +21,7 @@ export default function App() {
     document.documentElement.dataset.theme = theme;
     localStorage.setItem('co-theme', theme);
   }, [theme]);
-  useEffect(() => void init(), [init]);
+  useEffect(() => { void init(); }, [init]);
 
   if (!ready) return <div className="boot">클로드 오피스를 여는 중…</div>;
 
@@ -42,7 +44,7 @@ export default function App() {
       {inWork ? (
         <div className="app">
           <aside className="sidebar">
-            <div className="grouphead"><span>오늘 작업</span><button title="새 세션" onClick={() => setNewIn(project.sectionId)}>＋</button></div>
+            <div className="grouphead"><span>오늘 작업</span><IconButton label="새 세션" onClick={() => setNewIn(project.sectionId)}><PlusIcon /></IconButton></div>
             <div className="groups">
               {today.map((p) => (
                 <button key={p.id} className={`proj ${p.id === project.id ? 'active' : ''}`} onClick={() => openSession(p.id)}>
@@ -55,10 +57,10 @@ export default function App() {
           </aside>
           <div className="center">
             <header className="projhead">
-              <div><span className="kindtag">{sectionName(project.sectionId)}</span><h1>{project.name}</h1>{project.imported && <p className="path">{project.dir}</p>}</div>
+              <div><span className="kindtag">{sectionName(project.sectionId)}</span><EditableText as="h1" value={project.name} onSave={(v) => renameSession(project.id, v)} />{project.imported && <p className="path">{project.dir}</p>}</div>
               <div className="actions">
-                <button onClick={() => void openPath(project.dir)}>폴더 열기</button>
-                <button className="danger" onClick={() => setAsk({ message: `'${project.name}' 세션을 목록에서 지울까요? 폴더의 파일은 남습니다.`, yes: '삭제', onYes: () => deleteSession(project.id) })}>삭제</button>
+                <IconButton label="폴더 열기" onClick={() => void openPath(project.dir)}><FolderIcon /></IconButton>
+                <IconButton label="세션 삭제" danger onClick={() => setAsk({ message: `'${project.name}' 세션을 목록에서 지울까요? 폴더의 파일은 남습니다.`, yes: '삭제', onYes: () => deleteSession(project.id) })}><TrashIcon /></IconButton>
               </div>
             </header>
             <Progress project={project} />

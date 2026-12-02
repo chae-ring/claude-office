@@ -96,6 +96,7 @@ interface Store {
   renameSection: (id: string, name: string) => void;
   deleteSection: (id: string) => void;
   moveSession: (id: string, sectionId: string) => void;
+  renameSession: (id: string, name: string) => void;
   createSession: (n: NewSession) => Promise<Project>;
   deleteSession: (id: string) => void;
   send: (projectId: string, text: string, opts?: { prompt?: string; resume?: string }) => Promise<void>;
@@ -164,6 +165,7 @@ export const useStore = create<Store>((set, get) => {
       });
     },
     moveSession: (id, sectionId) => patch(id, (p) => void (p.sectionId = sectionId)),
+    renameSession: (id, name) => { if (name.trim()) patch(id, (p) => void (p.name = name.trim())); },
 
     async createSession(n) {
       const id = uid('proj');
