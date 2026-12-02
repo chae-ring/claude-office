@@ -1,7 +1,8 @@
 import { create } from 'zustand';
 import type { Activity, OfficeData, Phase, Project, ProjectKind, RateLimit, StaffState } from './types';
 import { claudeStatus, ensureProjectDir, loadData, runChat, saveData, type ClaudeStatus } from './lib/bridge';
-import { PROFILES, buildGuide, kickoffPrompt, roleFromDescription, rolesOf } from './lib/profiles';
+import { PROFILES, buildGuide, kickoffPrompt, roleForPhase, roleFromDescription, rolesOf, type RunOptions } from './lib/profiles';
+import { limitsFor, loadSettings, saveSettings } from './lib/settings';
 
 export const uid = (p: string) => `${p}_${crypto.randomUUID()}`;
 const now = () => new Date().toISOString();
@@ -9,6 +10,7 @@ const slug = (s: string) => s.trim().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^
 const idle = (): StaffState => ({ status: 'idle', task: '', last: '', actions: 0 });
 const emptyStaff = (kind: ProjectKind): Record<string, StaffState> => Object.fromEntries(rolesOf(kind).map((r) => [r.id, idle()]));
 const PHASE_IDS: Phase[] = ['plan', 'design', 'build', 'test', 'maintain'];
+const PHASE_NAME: Record<Phase, string> = { plan: '기획', design: '설계', build: '개발', test: '테스트', maintain: '유지보수' };
 
 /** 응답에서 [[PHASE:x]] · [[NEXT: a | b]] 표식을 떼어 낸다. */
 export function parseMarkers(text: string): { text: string; phase?: Phase; next?: string[] } {
@@ -38,6 +40,8 @@ interface Store {
   rateLimits: Record<string, RateLimit>;
   running: string[];
   session: { tokens: number; costUsd: number; runs: number };
+  settings: RunOptions;
+  setSettings: (s: Partial<RunOptions>) => void;
   init: () => Promise<void>;
   createProject: (n: NewProject) => Promise<Project>;
   deleteProject: (id: string) => void;
@@ -72,6 +76,12 @@ export const useStore = create<Store>((set, get) => {
     rateLimits: {},
     running: [],
     session: { tokens: 0, costUsd: 0, runs: 0 },
+    settings: loadSettings(),
+    setSettings(p) {
+      const next = { ...get().settings, ...p };
+      saveSettings(next);
+      set({ settings: next });
+    },
 
     async init() {
       const [saved, claude] = await Promise.all([loadData().catch(() => null), claudeStatus().catch(() => ({ installed: false, version: '' }))]);
@@ -127,23 +137,36 @@ export const useStore = create<Store>((set, get) => {
         p.messages.push({ id: uid('msg'), role: 'user', text, at: now() });
         p.suggestions = [];
         for (const s of Object.values(p.staff)) Object.assign(s, idle());
-        staffOf(p, 'lead').status = 'working';
-        staffOf(p, 'lead').task = text.slice(0, 60);
+        const first = get().settings.team ? 'lead' : roleForPhase(p.phase);
+        staffOf(p, first).status = 'working';
+        staffOf(p, first).task = text.slice(0, 60);
       });
       act(projectId, { kind: 'text', who: 'lead', label: `요청: ${text.slice(0, 80)}` });
 
+      const cfg = get().settings;
+      const { effort, maxBudget } = limitsFor(cfg);
+      let curPhase: Phase = project.phase;
       const delegates = new Map<string, string>(); // 위임 tool_use id → 직원 id
       const roleName = (id: string) => rolesOf(project.kind).find((r) => r.id === id)?.name ?? id;
       let replyId = '';
       try {
         await runChat({
-          runId: uid('run'), prompt: opts?.prompt ?? text, project: project.dir, tools: profile.tools, allowed: profile.allowed,
-          guide: buildGuide(project.kind, project.imported),
+          runId: uid('run'), prompt: opts?.prompt ?? text, project: project.dir, allowed: profile.allowed,
+          tools: cfg.team ? `${profile.tools},Agent` : profile.tools, effort, maxBudget,
+          guide: buildGuide(project.kind, project.imported, cfg),
           resume: opts?.resume ?? (project.sessionId || undefined), signal: ac.signal,
           onSession: (sid) => { if (sid && sid !== get().data.projects.find((p) => p.id === projectId)?.sessionId) patch(projectId, (p) => void (p.sessionId = sid)); },
           onText: (raw) => {
             const m = parseMarkers(raw);
-            if (m.phase) { patch(projectId, (p) => void (p.phase = m.phase!)); act(projectId, { kind: 'text', who: 'lead', label: `단계: ${m.phase}` }); }
+            if (m.phase && m.phase !== curPhase) {
+              const from = roleForPhase(curPhase), to = roleForPhase(m.phase);
+              curPhase = m.phase;
+              patch(projectId, (p) => {
+                p.phase = m.phase!;
+                if (!cfg.team) { staffOf(p, from).status = 'idle'; staffOf(p, to).status = 'working'; staffOf(p, to).task = '단계 진행'; }
+              });
+              act(projectId, { kind: 'text', who: 'lead', label: `단계 시작: ${PHASE_NAME[m.phase]}` });
+            }
             if (m.next) patch(projectId, (p) => void (p.suggestions = m.next!));
             if (!m.text) return;
             patch(projectId, (p) => {
@@ -166,7 +189,7 @@ export const useStore = create<Store>((set, get) => {
             act(projectId, { kind: 'text', who, label: '맡은 일을 마쳤어요' });
           },
           onTool: (t) => {
-            const who = (t.parent && delegates.get(t.parent)) || 'lead';
+            const who = (t.parent && delegates.get(t.parent)) || (cfg.team ? 'lead' : roleForPhase(curPhase));
             patch(projectId, (p) => { const s = staffOf(p, who); s.last = t.label; s.actions += 1; });
             act(projectId, { kind: 'tool', tool: t.tool, who, label: t.label, detail: t.detail });
           },
@@ -181,7 +204,7 @@ export const useStore = create<Store>((set, get) => {
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);
         act(projectId, { kind: 'error', who: 'lead', label: ac.signal.aborted ? '사용자가 중지했습니다' : '실패', detail: msg });
-        if (!ac.signal.aborted) patch(projectId, (p) => void p.messages.push({ id: uid('msg'), role: 'assistant', text: `⚠️ ${msg}`, at: now() }));
+        if (!ac.signal.aborted) patch(projectId, (p) => void p.messages.push({ id: uid('msg'), role: 'assistant', text: `오류: ${msg}`, at: now() }));
       } finally {
         controllers.delete(projectId);
         patch(projectId, (p) => { for (const s of Object.values(p.staff)) { s.status = 'idle'; s.task = ''; } });

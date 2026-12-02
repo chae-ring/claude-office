@@ -25,6 +25,8 @@ export interface ChatRequest {
   allowed: string;
   guide: string;
   resume?: string;
+  effort: string;
+  maxBudget: number;
   signal?: AbortSignal;
   onSession?: (id: string) => void;
   onText?: (text: string) => void;
@@ -157,7 +159,7 @@ export async function runChat(req: ChatRequest): Promise<void> {
   try {
     await invoke('run_claude', {
       runId: req.runId, prompt: req.prompt, project: req.project, tools: req.tools,
-      allowed: req.allowed, appendPrompt: req.guide, resume: req.resume ?? null, onLine: channel,
+      allowed: req.allowed, appendPrompt: req.guide, resume: req.resume ?? null, effort: req.effort, maxBudget: req.maxBudget, onLine: channel,
     });
   } finally {
     req.signal?.removeEventListener('abort', abort);

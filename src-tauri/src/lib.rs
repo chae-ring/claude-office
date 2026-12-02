@@ -163,6 +163,8 @@ async fn run_claude(
     allowed: String,
     append_prompt: String,
     resume: Option<String>,
+    effort: String,
+    max_budget: f64,
     on_line: Channel<String>,
 ) -> Result<i32, String> {
     let cwd = project_dir(&app, &project)?;
@@ -175,6 +177,12 @@ async fn run_claude(
         "--tools",
     ])
     .arg(&tools);
+    if ["low", "medium", "high"].contains(&effort.as_str()) {
+        cmd.arg("--effort").arg(&effort);
+    }
+    if max_budget > 0.0 {
+        cmd.arg("--max-budget-usd").arg(format!("{max_budget:.2}"));
+    }
     if !allowed.trim().is_empty() {
         cmd.arg("--allowedTools").arg(&allowed);
     }
