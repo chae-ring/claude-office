@@ -105,6 +105,25 @@ export async function openUrl(url: string): Promise<void> {
   if (inTauri) await call('open_url', { url });
   else window.open(url, '_blank');
 }
+/** 앱 안 브라우저 (미리보기에 겹쳐 그려진다). 브라우저 미리보기에서는 동작하지 않는다. */
+export async function browserInfo(): Promise<{ port: number }> {
+  return inTauri ? call('browser_info') : { port: 0 };
+}
+export async function browserShow(x: number, y: number, w: number, h: number): Promise<void> {
+  if (inTauri) await call('browser_show', { x, y, w, h });
+}
+export async function browserHide(): Promise<void> {
+  if (inTauri) await call('browser_hide');
+}
+export async function browserGo(url: string): Promise<void> {
+  if (inTauri) await call('browser_go', { url });
+}
+export async function browserAction(action: 'back' | 'forward' | 'reload'): Promise<void> {
+  if (inTauri) await call('browser_action', { action });
+}
+export async function browserUrl(): Promise<string> {
+  return inTauri ? call('browser_url') : 'about:blank';
+}
 export async function openPath(project?: string): Promise<void> {
   if (inTauri) await call('open_path', { project: project ?? null });
 }

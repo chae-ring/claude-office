@@ -523,3 +523,9 @@ button { border-radius: 6px; }
 .panehead { min-height: 38px; }
 .tabs button { border-radius: 0; }
 .usagebar { background: var(--side); }
+
+/* 미리보기 안의 브라우저 */
+.browserpane { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.browserbar { display: flex; align-items: center; gap: 4px; padding: 6px 8px; border-bottom: 1px solid var(--hair); }
+.browserbar .addr { flex: 1; min-width: 0; height: 30px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--hair-2); background: var(--sunk); color: var(--text); font: inherit; font-size: 13px; }
+.browserview { flex: 1; min-height: 0; display: grid; place-items: center; }

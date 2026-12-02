@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import type { Activity, AskField, OfficeData, Phase, Project, RateLimit, SavedChat, Section, StaffState } from './types';
-import { agentStatus, ensureProjectDir, loadData, runChat, saveData, type AgentStatus } from './lib/bridge';
+import { agentStatus, browserInfo, ensureProjectDir, loadData, runChat, saveData, type AgentStatus } from './lib/bridge';
 import { ALLOWED, TOOLS, buildGuide, kickoffPrompt, roleForPhase, roleFromDescription, rolesOf, type RunOptions } from './lib/profiles';
 import { PROVIDERS, limitsFor, loadSettings, saveSettings, type Provider, type Settings } from './lib/settings';
 
@@ -93,6 +93,11 @@ interface Store {
   /** 모델별 설치 상태 (아직 확인 전이면 키가 없다) */
   agents: Partial<Record<Provider, AgentStatus>>;
   rateLimits: Record<string, RateLimit>;
+  /** Claude 가 앱 안 브라우저에 붙는 포트 (0 이면 없음) */
+  cdpPort: number;
+  /** 브라우저를 미리보기로 불러올 때마다 올라간다 */
+  browserFocus: number;
+  focusBrowser: () => void;
   running: string[];
   session: { tokens: number; costUsd: number; runs: number };
   settings: Settings;
@@ -151,6 +156,9 @@ export const useStore = create<Store>((set, get) => {
     view: 'home',
     activeId: null,
     agents: {},
+    cdpPort: 0,
+    browserFocus: 0,
+    focusBrowser: () => set({ browserFocus: get().browserFocus + 1 }),
     rateLimits: {},
     running: [],
     session: { tokens: 0, costUsd: 0, runs: 0 },
@@ -163,10 +171,10 @@ export const useStore = create<Store>((set, get) => {
 
     async init() {
       const none: AgentStatus = { installed: false, version: '' };
-      const [saved, ...found] = await Promise.all([loadData().catch(() => null), ...PROVIDERS.map((p) => agentStatus(p.id).catch(() => none))]);
+      const [saved, info, ...found] = await Promise.all([loadData().catch(() => null), browserInfo().catch(() => ({ port: 0 })), ...PROVIDERS.map((p) => agentStatus(p.id).catch(() => none))]);
       const data = migrate(saved);
       if (data) set({ data });
-      set({ agents: Object.fromEntries(PROVIDERS.map((p, i) => [p.id, found[i]])), ready: true });
+      set({ agents: Object.fromEntries(PROVIDERS.map((p, i) => [p.id, found[i]])), cdpPort: info.port, ready: true });
       if (!data) commit(() => {}); // 첫 실행: 기본 섹션을 저장해 둔다
     },
 
@@ -278,7 +286,7 @@ export const useStore = create<Store>((set, get) => {
         await runChat({
           runId: uid('run'), provider: cfg.provider, prompt: `${opts?.prompt ?? text}${attached}`, project: project.dir, allowed: ALLOWED,
           tools: cfg.team ? `${TOOLS},Agent` : TOOLS, effort, maxBudget,
-          guide: buildGuide(project.imported, cfg),
+          guide: buildGuide(project.imported, { ...cfg, cdpPort: get().cdpPort }),
           // 이전 대화는 같은 모델일 때만 이어 간다 (다른 모델의 대화 번호는 쓸 수 없다)
           resume: opts?.resume ?? (project.sessionId && (project.agent ?? 'claude') === cfg.provider ? project.sessionId : undefined), signal: ac.signal,
           onSession: (sid) => { if (sid && sid !== get().data.projects.find((p) => p.id === projectId)?.sessionId) patch(projectId, (p) => { p.sessionId = sid; p.agent = cfg.provider; }); },
