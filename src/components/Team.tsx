@@ -1,20 +1,5 @@
-import { PHASES, rolesOf } from '../lib/profiles';
+import { rolesOf } from '../lib/profiles';
 import type { Project } from '../types';
-
-/** 단계 막대: 기획 → 설계 → 개발 → 테스트 → 유지보수 */
-export function PhaseBar({ project }: { project: Project }) {
-  const cur = PHASES.findIndex((p) => p.id === project.phase);
-  return (
-    <ol className="phasebar" aria-label="진행 단계">
-      {PHASES.map((p, i) => (
-        <li key={p.id} className={i < cur ? 'past' : i === cur ? 'now' : ''}>
-          <span className="num">{i + 1}</span>
-          <span>{p.name}</span>
-        </li>
-      ))}
-    </ol>
-  );
-}
 
 /** 누가 지금 무슨 일을 맡았는지. 단일 세션에서는 지금 단계의 담당이 일하는 것으로 보인다. */
 export function Team({ project }: { project: Project }) {

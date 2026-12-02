@@ -16,7 +16,7 @@ export function describeTool(name: string, input: Record<string, unknown>): Tool
     case 'Edit': return { tool: name, label: `${base(input.file_path)} 고치기`, detail: String(input.file_path ?? '') };
     case 'Read': return { tool: name, label: `${base(input.file_path)} 읽기` };
     case 'Glob': case 'Grep': return { tool: name, label: `파일 찾기: ${clip(input.pattern, 60)}` };
-    case 'Bash': return { tool: name, label: `실행: ${clip(input.command, 80)}`, detail: String(input.command ?? '') };
+    case 'Bash': return { tool: name, label: `실행: ${clip(input.command, 200)}`, detail: String(input.command ?? '') };
     case 'WebFetch': return { tool: name, label: `웹 읽기: ${clip(input.url, 80)}` };
     case 'WebSearch': return { tool: name, label: `웹 검색: ${clip(input.query, 80)}` };
     default: return { tool: name, label: name };

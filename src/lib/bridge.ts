@@ -42,6 +42,8 @@ export interface FileEntry {
   path: string;
   is_dir: boolean;
   size: number;
+  /** 마지막 수정 시각 (유닉스 초) */
+  modified: number;
 }
 export interface AgentStatus {
   installed: boolean;
@@ -86,6 +88,22 @@ export async function pickFolder(): Promise<string | null> {
   const { open } = await import('@tauri-apps/plugin-dialog');
   const r = await open({ directory: true, multiple: false, title: '가져올 프로젝트 폴더' });
   return typeof r === 'string' ? r : null;
+}
+/** 첨부 파일을 세션 폴더에 저장하고 상대 경로를 돌려준다. */
+export async function saveAttachment(project: string, file: File): Promise<string> {
+  if (!inTauri) return `attachments/${file.name}`;
+  const buf = new Uint8Array(await file.arrayBuffer());
+  let bin = '';
+  for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+  return call('save_attachment', { project, name: file.name, data: btoa(bin) });
+}
+export async function readDataUrl(project: string, path: string): Promise<string> {
+  if (!inTauri) return 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><rect width="320" height="180" fill="#e8e6dc"/><text x="160" y="95" text-anchor="middle" fill="#6b6a64" font-size="14">미리보기 그림</text></svg>');
+  return call('read_data_url', { project, path });
+}
+export async function openUrl(url: string): Promise<void> {
+  if (inTauri) await call('open_url', { url });
+  else window.open(url, '_blank');
 }
 export async function openPath(project?: string): Promise<void> {
   if (inTauri) await call('open_path', { project: project ?? null });

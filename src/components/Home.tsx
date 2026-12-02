@@ -1,13 +1,10 @@
 import { useState } from 'react';
 import { useStore } from '../store';
-import { PHASES } from '../lib/profiles';
 import { EditableText } from './EditableText';
 import { IconButton, PlusIcon, TrashIcon } from './Icons';
 import { Select } from './Select';
 import type { Ask } from './Confirm';
 
-const PHASE_NAME = Object.fromEntries(PHASES.map((p) => [p.id, p.name]));
-const day = (iso: string) => (iso ? new Date(iso).toLocaleDateString('ko-KR', { month: 'numeric', day: 'numeric' }) : '');
 
 /** 시작 화면: 섹션별 세션에서 오늘 할 작업을 고르고 작업 창으로 들어간다. */
 export function Home({ onNew, onAsk }: { onNew: (sectionId: string) => void; onAsk: (a: Ask) => void }) {
@@ -58,7 +55,7 @@ export function Home({ onNew, onAsk }: { onNew: (sectionId: string) => void; onA
                   <li key={p.id} className={picked.includes(p.id) ? 'on' : ''}>
                     <input type="checkbox" aria-label={`${p.name} 선택`} checked={picked.includes(p.id)} onChange={() => toggle(p.id)} />
                     <EditableText className="stitle" value={p.name} onSave={(v) => renameSession(p.id, v)} />
-                    <small className="meta">{running.includes(p.id) ? '작업 중' : `${PHASE_NAME[p.phase]} · ${day(p.updatedAt)}`}</small>
+                    {running.includes(p.id) && <small className="meta">작업 중</small>}
                     <Select className="mover" label="다른 섹션으로 옮기기" value="" placeholder="이동" options={data.sections.filter((x) => x.id !== sec.id).map((x) => ({ value: x.id, label: x.name }))} onChange={(v) => moveSession(p.id, v)} />
                     <span className="rowtools"><IconButton label="세션 삭제" danger onClick={() => onAsk({ message: `'${p.name}' 세션을 목록에서 지울까요? 폴더의 파일은 남습니다.`, yes: '삭제', onYes: () => { deleteSession(p.id); setPicked((x) => x.filter((i) => i !== p.id)); } })}><TrashIcon /></IconButton></span>
                   </li>

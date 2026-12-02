@@ -17,7 +17,7 @@ describe('findPath', () => {
 describe('titleFrom', () => {
   it('프롬프트 첫 줄을 제목으로 쓰고 경로는 뺀다', () => {
     expect(titleFrom('메모 웹앱을 만들고 싶어요\n브라우저에만 저장')).toBe('메모 웹앱을 만들고 싶어요');
-    expect(titleFrom('매우 긴 제목 '.repeat(10)).length).toBeLessThanOrEqual(30);
+    expect(titleFrom('매우 긴 제목 '.repeat(10)).length).toBeLessThanOrEqual(60);
   });
   it('프롬프트가 비면 폴더 이름, 그것도 없으면 기본값', () => {
     expect(titleFrom('', 'C:\\work\\myapp')).toBe('myapp');

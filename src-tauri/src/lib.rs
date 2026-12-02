@@ -24,6 +24,8 @@ struct Entry {
     path: String,
     is_dir: bool,
     size: u64,
+    /** 마지막 수정 시각 (유닉스 초) */
+    modified: u64,
 }
 
 fn data_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
@@ -117,7 +119,8 @@ fn walk(root: &Path, dir: &Path, depth: u32, out: &mut Vec<Entry>) {
         }
         let Ok(meta) = e.metadata() else { continue };
         let rel = e.path().strip_prefix(root).unwrap_or(&e.path()).to_string_lossy().replace('\\', "/");
-        out.push(Entry { path: rel, is_dir: meta.is_dir(), size: meta.len() });
+        let modified = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs()).unwrap_or(0);
+        out.push(Entry { path: rel, is_dir: meta.is_dir(), size: meta.len(), modified });
         if meta.is_dir() {
             walk(root, &e.path(), depth + 1, out);
         }
@@ -142,6 +145,72 @@ fn read_text(app: tauri::AppHandle, project: String, path: String) -> Result<Str
     }
     let bytes = std::fs::read(&f).map_err(|e| e.to_string())?;
     Ok(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+/// 첨부 파일을 세션 폴더의 attachments/ 에 저장하고 상대 경로를 돌려준다. 같은 이름이 있으면 번호를 붙인다.
+#[tauri::command]
+fn save_attachment(app: tauri::AppHandle, project: String, name: String, data: String) -> Result<String, String> {
+    use base64::Engine;
+    let bytes = base64::engine::general_purpose::STANDARD.decode(data.as_bytes()).map_err(|e| e.to_string())?;
+    if bytes.len() > 25 * 1024 * 1024 {
+        return Err("파일이 너무 큽니다 (최대 25MB).".into());
+    }
+    let clean: String = Path::new(&name)
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default()
+        .chars()
+        .map(|c| if "<>:\"/\\|?*".contains(c) || c.is_control() { '_' } else { c })
+        .collect();
+    let clean = if clean.trim().is_empty() { "file".to_string() } else { clean };
+    let root = project_dir(&app, &project)?;
+    let dir = root.join("attachments");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let (stem, ext) = match clean.rsplit_once('.') {
+        Some((s, e)) if !s.is_empty() => (s.to_string(), format!(".{e}")),
+        _ => (clean.clone(), String::new()),
+    };
+    let mut target = dir.join(&clean);
+    let mut n = 2;
+    while target.exists() {
+        target = dir.join(format!("{stem}-{n}{ext}"));
+        n += 1;
+    }
+    std::fs::write(&target, bytes).map_err(|e| e.to_string())?;
+    let file = target.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or(clean);
+    Ok(format!("attachments/{file}"))
+}
+
+/// 그림 파일을 data URL 로 읽는다 (미리보기용).
+#[tauri::command]
+fn read_data_url(app: tauri::AppHandle, project: String, path: String) -> Result<String, String> {
+    use base64::Engine;
+    let root = project_dir(&app, &project)?;
+    let f = safe_join(&root, &path)?;
+    let mime = match f.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).as_deref() {
+        Some("png") => "image/png",
+        Some("jpg") | Some("jpeg") => "image/jpeg",
+        Some("gif") => "image/gif",
+        Some("webp") => "image/webp",
+        Some("svg") => "image/svg+xml",
+        _ => return Err("그림 파일이 아닙니다.".into()),
+    };
+    let meta = std::fs::metadata(&f).map_err(|e| e.to_string())?;
+    if meta.len() > 10 * 1024 * 1024 {
+        return Err("그림이 너무 커서 미리볼 수 없습니다.".into());
+    }
+    let bytes = std::fs::read(&f).map_err(|e| e.to_string())?;
+    Ok(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)))
+}
+
+/// 웹 주소를 기본 브라우저로 연다. http · https 만 허용한다.
+#[tauri::command]
+fn open_url(url: String) -> Result<(), String> {
+    if !(url.starts_with("https://") || url.starts_with("http://")) || url.contains(char::is_whitespace) {
+        return Err("열 수 없는 주소입니다.".into());
+    }
+    Command::new("explorer").arg(&url).spawn().map_err(|e| e.to_string())?;
+    Ok(())
 }
 
 #[tauri::command]
@@ -292,8 +361,8 @@ pub fn run() {
         .manage(Runs::default())
         .invoke_handler(tauri::generate_handler![
             agent_status, load_state, save_state, ensure_project_dir, list_files, read_text,
-            open_path, run_agent, cancel_agent
+            open_path, open_url, save_attachment, read_data_url, run_agent, cancel_agent
         ])
         .run(tauri::generate_context!())
-        .expect("클로드 오피스를 시작하지 못했습니다");
+        .expect("Claude Office 를 시작하지 못했습니다");
 }

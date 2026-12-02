@@ -1,40 +1,66 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useStore } from '../store';
-import { listFiles, openPath, readText, type FileEntry } from '../lib/bridge';
+import { listFiles, openPath, openUrl, readDataUrl, readText, type FileEntry } from '../lib/bridge';
 import { DOC_CSS, buildHtmlPreview, markdownToHtml } from '../lib/render';
+import { buildJournal, defaultPreview, firstUrl, previewCandidates } from '../lib/journal';
 import type { Project } from '../types';
-import { rolesOf } from '../lib/profiles';
-import { PhaseBar, Team } from './Team';
+import { Team } from './Team';
 import { Select } from './Select';
+import { ChevronIcon } from './Icons';
 
 const TAG: Record<string, string> = { Write: '작성', Edit: '수정', Read: '읽기', Bash: '실행', WebFetch: '웹', WebSearch: '웹', Glob: '검색', Grep: '검색', Agent: '위임' };
+const STATUS: Record<string, string> = { running: '진행 중', done: '완료', error: '오류', stopped: '중지됨' };
+const time = (iso: string) => new Date(iso).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
-/** 진행: 단계 · 담당 · 한 일을 시간순으로. */
-function Feed({ project, busy }: { project: Project; busy: boolean }) {
-  const items = [...project.activity].reverse();
-  const tools = project.activity.filter((a) => a.kind === 'tool');
-  const writes = new Set(tools.filter((a) => a.tool === 'Write' || a.tool === 'Edit').map((a) => a.detail)).size;
-  const runs = tools.filter((a) => a.tool === 'Bash').length;
-  const nameOf = (id?: string) => rolesOf().find((r) => r.id === id)?.name;
+/** 진행 = 업무일지: 요청마다 한 일을 묶어 보여 준다. 화살표로 펼치면 정리한 내용과 세부 내역이 나온다. */
+function Journal({ project, busy }: { project: Project; busy: boolean }) {
+  const team = useStore((s) => s.settings.team && s.settings.provider === 'claude');
+  const entries = useMemo(() => buildJournal(project.activity, busy), [project.activity, busy]);
+  const [open, setOpen] = useState<Record<string, boolean>>({});
+  useEffect(() => { setOpen({}); }, [project.id]);
+
   return (
     <div className="feed">
-      <PhaseBar project={project} />
-      <Team project={project} />
-      <p className="summary">파일 {writes}개 작성·수정 · 명령 {runs}번 실행 · 요청 {project.messages.filter((m) => m.role === 'user').length}번</p>
-      {busy && <div className="nowbar"><i className="ub-dot" />{items.find((a) => a.kind === 'tool')?.label ?? '작업 중'}</div>}
-      {items.length === 0 && <p className="empty">아직 한 일이 없습니다. 오른쪽 대화에서 시작하세요.</p>}
-      <ol className="timeline">
-        {items.map((a) => (
-          <li key={a.id} className={a.kind}>
-            <span className="tag">{a.kind === 'tool' ? TAG[a.tool ?? ''] ?? '작업' : a.kind === 'done' ? '완료' : a.kind === 'error' ? '오류' : '기록'}</span>
-            <div>
-              {a.who && a.who !== 'lead' && <em className="who">{nameOf(a.who)}</em>}
-              <span>{a.label}</span>
-              {a.kind === 'error' && a.detail && <small className="err">{a.detail}</small>}
-            </div>
-            <time>{new Date(a.at).toLocaleTimeString()}</time>
-          </li>
-        ))}
+      {team && <Team project={project} />}
+      {entries.length === 0 && <p className="empty">아직 한 일이 없습니다. 오른쪽 대화에서 시작하세요.</p>}
+      <ol className="journal">
+        {entries.map((e, i) => {
+          const isOpen = open[e.key] ?? i === 0;
+          return (
+            <li key={e.key} className={`jentry ${e.status} ${isOpen ? 'open' : ''}`}>
+              <button className="jhead" aria-expanded={isOpen} onClick={() => setOpen({ ...open, [e.key]: !isOpen })}>
+                <span className="chev"><ChevronIcon /></span>
+                <span className="jtitle">{e.title}</span>
+                <span className="jstate">{e.status === 'running' && <i className="ub-dot" />}{STATUS[e.status]}</span>
+              </button>
+              <div className="jsub">
+                <time>{time(e.at)}</time>
+                {e.files.length > 0 && <span>파일 {e.files.length}개</span>}
+                {e.runs > 0 && <span>명령 {e.runs}번</span>}
+                {e.steps.length > 0 && !e.files.length && !e.runs && <span>작업 {e.steps.length}건</span>}
+              </div>
+              {isOpen && (
+                <div className="jbody">
+                  {e.summary && <p className="jsummary">{e.summary}</p>}
+                  {e.status === 'running' && !e.summary && <p className="jsummary dim">{e.steps.at(-1)?.label ?? '작업 중'}</p>}
+                  {e.files.length > 0 && <p className="jfiles">{e.files.map((f) => <code key={f}>{f}</code>)}</p>}
+                  {e.steps.length > 0 && (
+                    <ol className="jsteps">
+                      {e.steps.map((a) => (
+                        <li key={a.id}>
+                          <span className="tag">{TAG[a.tool ?? ''] ?? '작업'}</span>
+                          <span className="jlabel">{a.label}</span>
+                          <time>{new Date(a.at).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit', second: '2-digit' })}</time>
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+                  {e.steps.length === 0 && !e.summary && e.status !== 'running' && <p className="jsummary dim">기록된 작업이 없습니다.</p>}
+                </div>
+              )}
+            </li>
+          );
+        })}
       </ol>
     </div>
   );
@@ -47,24 +73,33 @@ function useFiles(project: Project, busy: boolean) {
   return { files, refresh };
 }
 
-/** 미리보기: 만든 화면(HTML)과 문서(마크다운)를 완성된 모습으로 본다. */
+const isImage = (p: string) => /\.(png|jpe?g|gif|webp|svg)$/i.test(p);
+
+/** 미리보기: 작업의 결과물(글, 화면, 그림)을 완성된 모습으로. output/ 의 가장 최근 것부터 보여 준다. */
 function Preview({ project, busy }: { project: Project; busy: boolean }) {
   const { files, refresh } = useFiles(project, busy);
-  const pages = useMemo(() => files.filter((f) => !f.is_dir && /\.(html?|md)$/i.test(f.path)), [files]);
+  const list = useMemo(() => previewCandidates(files), [files]);
   const [sel, setSel] = useState<string | null>(null);
   const [doc, setDoc] = useState('');
+  const [link, setLink] = useState<string | null>(null);
   const [stamp, setStamp] = useState(0);
-  const pick = sel && pages.some((p) => p.path === sel) ? sel : pages.find((p) => p.path === 'index.html')?.path ?? pages.find((p) => /\.html?$/i.test(p.path))?.path ?? pages.find((p) => /PROJECT\.md$/i.test(p.path))?.path ?? pages[0]?.path ?? null;
+  const pick = sel && list.some((p) => p.path === sel) ? sel : defaultPreview(list);
 
+  useEffect(() => { setSel(null); }, [project.id]);
   useEffect(() => {
-    if (!pick) { setDoc(''); return; }
+    if (!pick) { setDoc(''); setLink(null); return; }
     let live = true;
     (async () => {
+      if (isImage(pick)) {
+        const src = await readDataUrl(project.dir, pick);
+        if (live) { setLink(null); setDoc(`<!doctype html><meta charset="utf-8"><body style="margin:0;display:grid;place-items:center;min-height:100vh;background:#faf9f5"><img src="${src}" style="max-width:100%;max-height:100vh">`); }
+        return;
+      }
       const raw = await readText(project.dir, pick);
       const html = /\.html?$/i.test(pick)
         ? await buildHtmlPreview(raw, pick, (p) => readText(project.dir, p))
         : `<!doctype html><meta charset="utf-8"><style>${DOC_CSS}</style>${markdownToHtml(raw)}`;
-      if (live) setDoc(html);
+      if (live) { setLink(firstUrl(raw)); setDoc(html); }
     })().catch((e) => live && setDoc(`<pre>${String(e)}</pre>`));
     return () => { live = false; };
   }, [pick, project.dir, project.updatedAt, stamp]);
@@ -72,10 +107,11 @@ function Preview({ project, busy }: { project: Project; busy: boolean }) {
   return (
     <div className="previewpane">
       <div className="previewbar">
-        <Select className="grow" value={pick ?? ''} placeholder="보여 줄 화면이나 문서가 없습니다" disabled={!pages.length} options={pages.map((p) => ({ value: p.path, label: p.path }))} onChange={setSel} />
+        <Select className="grow" value={pick ?? ''} placeholder="보여 줄 결과물이 없습니다" disabled={!list.length} options={list.map((p) => ({ value: p.path, label: p.path }))} onChange={setSel} />
+        {link && <button onClick={() => void openUrl(link)} title={link}>게시된 곳 열기</button>}
         <button onClick={() => { refresh(); setStamp((x) => x + 1); }}>새로고침</button>
       </div>
-      {pick ? <iframe title="미리보기" sandbox="allow-scripts" srcDoc={doc} /> : <p className="empty">HTML 화면이나 마크다운 문서가 만들어지면 여기서 볼 수 있습니다.</p>}
+      {pick ? <iframe title="미리보기" sandbox="allow-scripts" srcDoc={doc} /> : <p className="empty">작업 결과물(글, 화면, 그림)이 만들어지면 여기서 볼 수 있습니다.</p>}
     </div>
   );
 }
@@ -123,7 +159,7 @@ export function Progress({ project }: { project: Project }) {
           <button className={tab === 'files' ? 'on' : ''} onClick={() => setTab('files')}>파일</button>
         </div>
       </header>
-      {tab === 'feed' ? <Feed project={project} busy={busy} /> : tab === 'preview' ? <Preview project={project} busy={busy} /> : <Files project={project} busy={busy} />}
+      {tab === 'feed' ? <Journal project={project} busy={busy} /> : tab === 'preview' ? <Preview project={project} busy={busy} /> : <Files project={project} busy={busy} />}
     </section>
   );
 }

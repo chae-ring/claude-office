@@ -10,7 +10,7 @@ const slug = (s: string) => s.trim().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^
 /** 현재 대화를 목록에 넣을 형태로. 제목은 첫 요청에서 따온다. */
 export const chatOf = (p: Project): SavedChat => ({
   id: uid('chat'),
-  title: (p.messages.find((m) => m.role === 'user')?.text ?? '대화').replace(/\s+/g, ' ').slice(0, 28),
+  title: (p.messages.find((m) => m.role === 'user')?.text ?? '대화').replace(/\s+/g, ' ').slice(0, 60),
   messages: p.messages, sessionId: p.sessionId, agent: p.agent, suggestions: p.suggestions, updatedAt: now(),
 });
 const idle = (): StaffState => ({ status: 'idle', task: '', last: '', actions: 0 });
@@ -57,7 +57,7 @@ export function findPath(text: string): string | undefined {
 /** 세션 제목: 프롬프트 첫 줄(경로 제외) → 폴더 이름 → 기본값 */
 export function titleFrom(prompt: string, folder?: string): string {
   const line = prompt.replace(QUOTED_PATH, '').replace(BARE_PATH, '').split('\n').map((l) => l.trim()).find(Boolean) ?? '';
-  const t = line.replace(/\s+/g, ' ').slice(0, 30).trim();
+  const t = line.replace(/\s+/g, ' ').slice(0, 60).trim();
   return t || folder?.split(/[\\/]/).filter(Boolean).pop() || '새 세션';
 }
 
@@ -111,7 +111,7 @@ interface Store {
   renameSession: (id: string, name: string) => void;
   createSession: (n: NewSession) => Promise<Project>;
   deleteSession: (id: string) => void;
-  send: (projectId: string, text: string, opts?: { prompt?: string; resume?: string }) => Promise<void>;
+  send: (projectId: string, text: string, opts?: { prompt?: string; resume?: string; files?: { name: string; path: string }[] }) => Promise<void>;
   /** 새 대화를 연다 (지금 대화는 목록에 남는다) */
   newChat: (projectId: string) => void;
   /** 지난 대화를 현재 대화로 연다 */
@@ -248,31 +248,35 @@ export const useStore = create<Store>((set, get) => {
 
     async send(projectId, text, opts) {
       const project = get().data.projects.find((p) => p.id === projectId);
-      if (!project || get().running.includes(projectId) || !text.trim()) return;
+      const files = opts?.files ?? [];
+      if (!project || get().running.includes(projectId) || (!text.trim() && !files.length)) return;
+      const shown = text.trim() || '(파일을 보냈어요)';
       const ac = new AbortController();
       controllers.set(projectId, ac);
       set({ running: [...get().running, projectId] });
 
+      // 이번 요청의 기록은 같은 req 로 묶는다 (업무일지)
+      const req = uid('req');
+      const log = (a: Omit<Activity, 'id' | 'at'>) => act(projectId, { ...a, req });
       patch(projectId, (p) => {
-        p.messages.push({ id: uid('msg'), role: 'user', text, at: now() });
+        p.messages.push({ id: uid('msg'), role: 'user', text: shown, at: now(), files: files.length ? files : undefined });
         p.suggestions = [];
         p.ask = undefined;
         for (const s of Object.values(p.staff)) Object.assign(s, idle());
-        const first = teamOn() ? 'lead' : roleForPhase(p.phase);
-        staffOf(p, first).status = 'working';
-        staffOf(p, first).task = text.slice(0, 60);
       });
-      act(projectId, { kind: 'text', who: 'lead', label: `요청: ${text.slice(0, 80)}` });
+      log({ kind: 'text', who: 'lead', label: `요청: ${shown.slice(0, 300)}` });
 
+      // 첨부 파일은 세션 폴더에 저장돼 있다. 경로만 알려 주고 필요할 때 읽게 한다.
+      const attached = files.length ? `\n\n첨부 파일 (이 폴더 안, 필요할 때 읽을 것):\n${files.map((f) => `- ${f.path}`).join('\n')}` : '';
       const cfg = { ...get().settings, team: teamOn() };
       const { effort, maxBudget } = limitsFor(cfg);
-      let curPhase: Phase = project.phase;
+      let finalText = '';
       const delegates = new Map<string, string>(); // 위임 tool_use id → 직원 id
       const roleName = (id: string) => rolesOf().find((r) => r.id === id)?.name ?? id;
       let replyId = '';
       try {
         await runChat({
-          runId: uid('run'), provider: cfg.provider, prompt: opts?.prompt ?? text, project: project.dir, allowed: ALLOWED,
+          runId: uid('run'), provider: cfg.provider, prompt: `${opts?.prompt ?? text}${attached}`, project: project.dir, allowed: ALLOWED,
           tools: cfg.team ? `${TOOLS},Agent` : TOOLS, effort, maxBudget,
           guide: buildGuide(project.imported, cfg),
           // 이전 대화는 같은 모델일 때만 이어 간다 (다른 모델의 대화 번호는 쓸 수 없다)
@@ -280,18 +284,10 @@ export const useStore = create<Store>((set, get) => {
           onSession: (sid) => { if (sid && sid !== get().data.projects.find((p) => p.id === projectId)?.sessionId) patch(projectId, (p) => { p.sessionId = sid; p.agent = cfg.provider; }); },
           onText: (raw) => {
             const m = parseMarkers(raw);
-            if (m.phase && m.phase !== curPhase) {
-              const from = roleForPhase(curPhase), to = roleForPhase(m.phase);
-              curPhase = m.phase;
-              patch(projectId, (p) => {
-                p.phase = m.phase!;
-                if (!cfg.team) { staffOf(p, from).status = 'idle'; staffOf(p, to).status = 'working'; staffOf(p, to).task = '단계 진행'; }
-              });
-              act(projectId, { kind: 'text', who: 'lead', label: `단계 시작: ${PHASE_NAME[m.phase]}` });
-            }
             if (m.next) patch(projectId, (p) => void (p.suggestions = m.next!));
             if (m.ask) patch(projectId, (p) => void (p.ask = m.ask));
             if (!m.text) return;
+            finalText = m.text;
             patch(projectId, (p) => {
               const last = p.messages.find((x) => x.id === replyId);
               if (last) last.text += `\n\n${m.text}`;
@@ -303,18 +299,18 @@ export const useStore = create<Store>((set, get) => {
             delegates.set(id, who);
             const task = description.replace(/^[^:：]*[:：]\s*/, '') || description;
             patch(projectId, (p) => { const s = staffOf(p, who); s.status = 'working'; s.task = task; });
-            act(projectId, { kind: 'tool', tool: 'Agent', who: 'lead', label: `${roleName(who)}에게 맡김: ${task}` });
+            log({ kind: 'tool', tool: 'Agent', who: 'lead', label: `${roleName(who)}에게 맡김: ${task}` });
           },
           onDelegateDone: (id) => {
             const who = delegates.get(id);
             if (!who) return;
             patch(projectId, (p) => { staffOf(p, who).status = 'idle'; });
-            act(projectId, { kind: 'text', who, label: '맡은 일을 마쳤어요' });
+            log({ kind: 'text', who, label: '맡은 일을 마쳤어요' });
           },
           onTool: (t) => {
-            const who = (t.parent && delegates.get(t.parent)) || (cfg.team ? 'lead' : roleForPhase(curPhase));
+            const who = (t.parent && delegates.get(t.parent)) || 'lead';
             patch(projectId, (p) => { const s = staffOf(p, who); s.last = t.label; s.actions += 1; });
-            act(projectId, { kind: 'tool', tool: t.tool, who, label: t.label, detail: t.detail });
+            log({ kind: 'tool', tool: t.tool, who, label: t.label, detail: t.detail });
           },
           onUsage: (u) => {
             commit((d) => { d.usage.inputTokens += u.inputTokens; d.usage.outputTokens += u.outputTokens; d.usage.cacheTokens += u.cacheTokens; d.usage.costUsd += u.costUsd; d.usage.runs += 1; });
@@ -323,10 +319,10 @@ export const useStore = create<Store>((set, get) => {
           },
           onRateLimit: (l) => set({ rateLimits: { ...get().rateLimits, [l.kind]: l } }),
         });
-        act(projectId, { kind: 'done', who: 'lead', label: '이번 요청을 마쳤습니다' });
+        log({ kind: 'done', who: 'lead', label: '이번 요청을 마쳤습니다', detail: finalText.slice(0, 600) });
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);
-        act(projectId, { kind: 'error', who: 'lead', label: ac.signal.aborted ? '사용자가 중지했습니다' : '실패', detail: msg });
+        log({ kind: 'error', who: 'lead', label: ac.signal.aborted ? '사용자가 중지했습니다' : '실패', detail: msg });
         if (!ac.signal.aborted) patch(projectId, (p) => void p.messages.push({ id: uid('msg'), role: 'assistant', text: `오류: ${msg}`, at: now() }));
       } finally {
         controllers.delete(projectId);

@@ -6,6 +6,8 @@ export interface ChatMessage {
   role: 'user' | 'assistant';
   text: string;
   at: string;
+  /** 첨부한 파일 (세션 폴더 안 상대 경로) */
+  files?: { name: string; path: string }[];
 }
 /** 진행 화면의 한 줄: Claude 가 한 일 (도구 사용 · 말 · 결과) */
 export interface Activity {
@@ -17,7 +19,10 @@ export interface Activity {
   /** 담당 id ('lead' 는 총괄) */
   who?: string;
   label: string;
+  /** 도구 사용이면 대상, 완료면 Claude 가 정리한 내용 */
   detail?: string;
+  /** 이 기록이 속한 요청 (업무일지 묶음) */
+  req?: string;
 }
 /** 담당 한 명의 지금 상태 */
 export interface StaffState {

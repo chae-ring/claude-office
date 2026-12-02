@@ -428,3 +428,54 @@ input[type="checkbox"]:disabled { opacity: 0.45; cursor: default; }
 .askinput { display: flex; gap: 6px; align-items: center; }
 .askinput input { flex: 1; }
 .askform .faint { margin: 0; }
+
+/* ── 안 짤리게: 긴 이름은 잘라 내지 않고 줄을 바꿔 전부 보여 준다 ── */
+.proj span, .node, .section h2, .section li .stitle, .select > span, .optlist li, .chatrow .ct, .mhead small { overflow: visible; text-overflow: clip; white-space: normal; overflow-wrap: anywhere; }
+.node { overflow-wrap: anywhere; }
+.section li { align-items: flex-start; }
+.section li input[type="checkbox"] { margin-top: 3px; }
+.section header { align-items: flex-start; }
+.section h2 { line-height: 1.35; padding-top: 3px; }
+.select { align-items: flex-start; }
+.select svg { margin-top: 4px; }
+.popover { max-width: min(460px, 92vw); }
+.ub-state { max-width: 46%; }
+
+/* ── 업무일지 (진행) ── */
+.journal { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.jentry { background: var(--raise); border: 1px solid var(--hair); border-radius: 10px; padding: 4px 6px 8px; }
+.jentry.running { border-color: var(--accent-soft); }
+.jhead { width: 100%; display: flex; align-items: flex-start; gap: 8px; text-align: left; border: 0; background: transparent; padding: 8px 8px 2px; white-space: normal; }
+.jhead:hover { background: transparent; }
+.jhead .chev { flex: none; margin-top: 3px; color: var(--faint); transition: transform 0.12s; display: inline-flex; }
+.jentry.open .jhead .chev { transform: rotate(90deg); }
+.jtitle { flex: 1; min-width: 0; font-weight: 600; line-height: 1.45; overflow-wrap: anywhere; }
+.jstate { flex: none; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--dim); margin-top: 2px; }
+.jentry.done .jstate { color: var(--ok); }
+.jentry.error .jstate { color: var(--err); }
+.jsub { display: flex; gap: 12px; padding: 0 8px 0 32px; color: var(--faint); font-size: 12px; flex-wrap: wrap; }
+.jbody { padding: 10px 8px 2px 32px; display: grid; gap: 10px; }
+.jsummary { margin: 0; white-space: pre-wrap; line-height: 1.6; overflow-wrap: anywhere; }
+.jsummary.dim { color: var(--faint); }
+.jfiles { margin: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.jfiles code { background: var(--sunk); border: 1px solid var(--hair); border-radius: 4px; padding: 1px 6px; font: 12px var(--mono); overflow-wrap: anywhere; }
+.jsteps { list-style: none; margin: 0; padding: 0; display: grid; gap: 1px; border-top: 1px solid var(--hair); padding-top: 6px; }
+.jsteps li { display: flex; gap: 10px; align-items: flex-start; padding: 5px 0; }
+.jsteps .tag { flex: none; min-width: 34px; text-align: center; font-size: 11px; color: var(--dim); border: 1px solid var(--hair-2); border-radius: 4px; padding: 0 5px; line-height: 18px; margin-top: 1px; }
+.jsteps .jlabel { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.jsteps time { flex: none; color: var(--faint); font-size: 12px; }
+
+/* ── 첨부 ── */
+.composer { display: block; padding: 8px 8px 8px 10px; }
+.composerrow { display: flex; gap: 6px; align-items: flex-end; }
+.composerrow .iconbtn { margin-bottom: 4px; }
+.pending { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 4px 8px; }
+.pfile { display: inline-flex; align-items: center; gap: 6px; background: var(--sunk); border: 1px solid var(--hair-2); border-radius: 8px; padding: 3px 4px 3px 4px; max-width: 100%; }
+.pfile img { width: 32px; height: 32px; object-fit: cover; border-radius: 5px; }
+.pfile .pname { font-size: 12px; overflow-wrap: anywhere; padding-left: 4px; }
+.pfile button { width: 22px; height: 22px; padding: 0; border: 0; background: transparent; color: var(--faint); display: inline-grid; place-items: center; border-radius: 4px; }
+.pfile button:hover { background: var(--hair); color: var(--text); }
+.notice { margin: 0 14px 6px; color: var(--err); font-size: 12px; }
+.msgfiles { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.filechip { background: color-mix(in srgb, var(--text) 8%, transparent); border-radius: 5px; padding: 1px 8px; font-size: 12px; overflow-wrap: anywhere; }
+.chat.dropping { outline: 2px dashed var(--accent); outline-offset: -6px; }

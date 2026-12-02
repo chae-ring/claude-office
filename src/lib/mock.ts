@@ -30,8 +30,11 @@ export async function mockChat(req: ChatRequest): Promise<void> {
   req.onText?.('기획을 마쳤어요. 다음으로 설계를 진행할까요?\n[[NEXT: 설계로 넘어가줘 | 기획을 더 다듬어줘]]');
 }
 export const mockFiles = async (): Promise<FileEntry[]> => [
-  { path: 'docs', is_dir: true, size: 0 },
-  { path: 'docs/01-PLAN.md', is_dir: false, size: 600 },
-  { path: 'docs/02-DESIGN.md', is_dir: false, size: 800 },
+  { path: 'docs', is_dir: true, size: 0, modified: 100 },
+  { path: 'docs/01-PLAN.md', is_dir: false, size: 600, modified: 100 },
+  { path: 'docs/02-DESIGN.md', is_dir: false, size: 800, modified: 100 },
+  { path: 'output', is_dir: true, size: 0, modified: 300 },
+  { path: 'output/velog-post.md', is_dir: false, size: 900, modified: 300 },
 ];
-export const mockRead = async (p: string) => `# ${p}\n\n(미리보기 모의 내용)`;
+export const mockRead = async (p: string) =>
+  p.startsWith('output/') ? '# 자동 작성한 글\n\n게시: https://velog.io/@me/example-post\n\n오늘 정리한 내용입니다.\n\n- 첫째 항목\n- 둘째 항목' : `# ${p}\n\n(미리보기 모의 내용)`;
