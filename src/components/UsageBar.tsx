@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useStore } from '../store';
+import { providerName } from '../lib/settings';
 
 const fmt = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}k` : String(n));
 const KIND: Record<string, string> = { five_hour: '5시간', seven_day: '주간', seven_day_opus: '주간 Opus', overage: '초과분' };
@@ -16,7 +17,9 @@ function resetText(resetsAt?: number): string {
  * 한가할 때도 사라지지 않는다 (조건부 렌더링 금지).
  */
 export function UsageBar() {
-  const { data, session, rateLimits, running, claude } = useStore();
+  const { data, session, rateLimits, running, agents, settings } = useStore();
+  const me = agents[settings.provider];
+  const name = providerName(settings.provider);
   const [, tick] = useState(0);
   useEffect(() => {
     const t = setInterval(() => tick((x) => x + 1), 30000);
@@ -24,16 +27,16 @@ export function UsageBar() {
   }, []);
   const busy = data.projects.filter((p) => running.includes(p.id));
   const total = data.usage.inputTokens + data.usage.outputTokens;
-  const limits = Object.values(rateLimits);
+  const limits = settings.provider === 'claude' ? Object.values(rateLimits) : [];
 
   return (
     <footer className={`usagebar ${busy.length ? 'busy' : ''}`} role="status" aria-live="polite">
       <div className="ub-state">
         <i className="ub-dot" />
-        {busy.length ? <b>작업 중 · {busy.map((p) => p.name).join(', ')}</b> : <span>{claude && !claude.installed ? 'Claude Code 없음' : '대기 중'}</span>}
+        {busy.length ? <b>작업 중 · {busy.map((p) => p.name).join(', ')}</b> : <span>{me && !me.installed ? `${name} 없음` : `${name} 대기 중`}</span>}
       </div>
       <div className="ub-limits">
-        {limits.length === 0 && <span className="ub-dim">한도 정보는 첫 실행 뒤에 표시됩니다</span>}
+        {limits.length === 0 && <span className="ub-dim">{settings.provider === 'claude' ? '한도 정보는 첫 실행 뒤에 표시됩니다' : `${name} 는 한도를 표시하지 않습니다`}</span>}
         {limits.map((l) => {
           const pct = Math.round((l.utilization ?? 0) * 100);
           return (

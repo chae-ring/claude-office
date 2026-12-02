@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../store';
 import type { Project } from '../types';
+import { providerName } from '../lib/settings';
 
 export function Chat({ project }: { project: Project }) {
-  const { send, stop, running, claude } = useStore();
+  const { send, stop, running, agents, settings } = useStore();
   const [text, setText] = useState('');
   const busy = running.includes(project.id);
   const end = useRef<HTMLDivElement>(null);
@@ -18,7 +19,7 @@ export function Chat({ project }: { project: Project }) {
 
   return (
     <section className="chat">
-      <header className="panehead"><b>대화</b><small>{claude?.installed ? 'Claude' : '미리보기'}</small></header>
+      <header className="panehead"><b>대화</b><small>{agents[settings.provider]?.installed ? providerName(settings.provider) : '미리보기'}</small></header>
       <div className="msgs">
         {empty && <p className="empty">요청을 적어 시작하세요.</p>}
         {project.messages.map((m) => (

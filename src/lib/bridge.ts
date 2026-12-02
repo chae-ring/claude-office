@@ -1,4 +1,10 @@
 import type { OfficeData, RateLimit } from '../types';
+import type { Provider } from './settings';
+import { handleCodex, handleGemini } from './agents';
+import { describeTool, type ToolUse } from './tools';
+
+export { describeTool };
+export type { ToolUse };
 
 /** Tauri 안에서 도는지. 아니면(브라우저 `npm run dev`) 미리보기용 모의 실행기를 쓴다. */
 export const inTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
@@ -9,15 +15,9 @@ export interface RunUsage {
   cacheTokens: number;
   costUsd: number;
 }
-export interface ToolUse {
-  tool: string;
-  label: string;
-  detail?: string;
-  /** 하위 에이전트(직원)가 한 일이면 그 위임의 tool_use id */
-  parent?: string;
-}
 export interface ChatRequest {
   runId: string;
+  provider: Provider;
   prompt: string;
   /** 프로젝트 폴더 (데이터 폴더 기준 상대 경로) */
   project: string;
@@ -43,7 +43,7 @@ export interface FileEntry {
   is_dir: boolean;
   size: number;
 }
-export interface ClaudeStatus {
+export interface AgentStatus {
   installed: boolean;
   version: string;
 }
@@ -55,9 +55,9 @@ async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> 
   return invoke<T>(cmd, args);
 }
 
-export async function claudeStatus(): Promise<ClaudeStatus> {
+export async function agentStatus(provider: Provider): Promise<AgentStatus> {
   if (!inTauri) return { installed: false, version: '브라우저 미리보기' };
-  return call('claude_status');
+  return call('agent_status', { provider });
 }
 export async function loadData(): Promise<unknown> {
   const raw = inTauri ? await call<string | null>('load_state') : localStorage.getItem(LS_KEY);
@@ -91,26 +91,16 @@ export async function openPath(project?: string): Promise<void> {
   if (inTauri) await call('open_path', { project: project ?? null });
 }
 
-const base = (p: unknown) => String(p ?? '').split(/[\\/]/).pop() ?? '';
-const clip = (s: unknown, n = 140) => String(s ?? '').replace(/\s+/g, ' ').slice(0, n);
-
-export function describeTool(name: string, input: Record<string, unknown>): ToolUse {
-  switch (name) {
-    case 'Write': return { tool: name, label: `${base(input.file_path)} 만들기`, detail: String(input.file_path ?? '') };
-    case 'Edit': return { tool: name, label: `${base(input.file_path)} 고치기`, detail: String(input.file_path ?? '') };
-    case 'Read': return { tool: name, label: `${base(input.file_path)} 읽기` };
-    case 'Glob': case 'Grep': return { tool: name, label: `파일 찾기: ${clip(input.pattern, 60)}` };
-    case 'Bash': return { tool: name, label: `실행: ${clip(input.command, 80)}`, detail: String(input.command ?? '') };
-    case 'WebFetch': return { tool: name, label: `웹 읽기: ${clip(input.url, 80)}` };
-    case 'WebSearch': return { tool: name, label: `웹 검색: ${clip(input.query, 80)}` };
-    default: return { tool: name, label: name };
-  }
-}
-
-/** claude stream-json 한 줄을 해석해 콜백으로 나눠 준다. 에러 문자열을 돌려주면 이번 턴이 실패한 것. */
+/** 모델별 출력 한 줄을 해석해 콜백으로 나눠 준다. 에러 문자열을 돌려주면 이번 턴이 실패한 것. */
 export function handleLine(line: string, req: ChatRequest): string | undefined {
   let ev: Record<string, any>;
   try { ev = JSON.parse(line); } catch { return; }
+  if (req.provider === 'codex') return handleCodex(ev, req);
+  if (req.provider === 'gemini') return handleGemini(ev, req);
+  return handleClaude(ev, req);
+}
+
+function handleClaude(ev: Record<string, any>, req: ChatRequest): string | undefined {
   if (typeof ev.session_id === 'string') req.onSession?.(ev.session_id);
   switch (ev.type) {
     case 'assistant': {
@@ -153,11 +143,11 @@ export async function runChat(req: ChatRequest): Promise<void> {
   let failure: string | undefined;
   const channel = new Channel<string>();
   channel.onmessage = (line) => { failure = handleLine(line, req) ?? failure; };
-  const abort = () => void invoke('cancel_claude', { runId: req.runId });
+  const abort = () => void invoke('cancel_agent', { runId: req.runId });
   req.signal?.addEventListener('abort', abort, { once: true });
   try {
-    await invoke('run_claude', {
-      runId: req.runId, prompt: req.prompt, project: req.project, tools: req.tools,
+    await invoke('run_agent', {
+      runId: req.runId, provider: req.provider, prompt: req.prompt, project: req.project, tools: req.tools,
       allowed: req.allowed, appendPrompt: req.guide, resume: req.resume ?? null, effort: req.effort, maxBudget: req.maxBudget, onLine: channel,
     });
   } finally {

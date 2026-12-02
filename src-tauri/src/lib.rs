@@ -33,11 +33,18 @@ fn data_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     Ok(dir)
 }
 
-fn claude_cmd() -> Command {
-    let mut c = Command::new("claude");
+/// 모델 CLI. Windows 에서 npm 으로 깔린 codex · gemini 는 .cmd 로 실행한다.
+fn agent_cmd(provider: &str) -> Result<Command, String> {
+    let name = match provider {
+        "claude" => "claude",
+        "codex" => if cfg!(windows) { "codex.cmd" } else { "codex" },
+        "gemini" => if cfg!(windows) { "gemini.cmd" } else { "gemini" },
+        other => return Err(format!("알 수 없는 모델: {other}")),
+    };
+    let mut c = Command::new(name);
     #[cfg(windows)]
     c.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-    c
+    Ok(c)
 }
 
 /// 상대 경로만 허용한다 (`..` · 절대 경로 · 드라이브 접두어 거부).
@@ -59,8 +66,9 @@ fn project_dir(app: &tauri::AppHandle, project: &str) -> Result<PathBuf, String>
 }
 
 #[tauri::command]
-fn claude_status() -> ClaudeStatus {
-    match claude_cmd().arg("--version").output() {
+fn agent_status(provider: String) -> ClaudeStatus {
+    let Ok(mut cmd) = agent_cmd(&provider) else { return ClaudeStatus { installed: false, version: String::new() } };
+    match cmd.arg("--version").output() {
         Ok(o) if o.status.success() => ClaudeStatus {
             installed: true,
             version: String::from_utf8_lossy(&o.stdout).trim().to_string(),
@@ -153,10 +161,11 @@ fn open_path(app: tauri::AppHandle, project: Option<String>) -> Result<(), Strin
 /// 대화 한 턴을 돈다. 프로젝트 폴더에서 일하며, 도구 범위는 프로젝트 종류가 정한다.
 /// 사용자의 CLAUDE.md · 스킬 · 훅 · MCP · 설정은 읽지 않는다(--safe-mode, --setting-sources "").
 #[tauri::command]
-async fn run_claude(
+async fn run_agent(
     app: tauri::AppHandle,
     runs: State<'_, Runs>,
     run_id: String,
+    provider: String,
     prompt: String,
     project: String,
     tools: String,
@@ -170,33 +179,67 @@ async fn run_claude(
     let cwd = project_dir(&app, &project)?;
     std::fs::create_dir_all(&cwd).map_err(|e| e.to_string())?;
 
-    let mut cmd = claude_cmd();
-    cmd.args([
-        "-p", "--output-format", "stream-json", "--verbose",
-        "--safe-mode", "--setting-sources", "", "--permission-mode", "acceptEdits",
-        "--tools",
-    ])
-    .arg(&tools);
-    if ["low", "medium", "high"].contains(&effort.as_str()) {
-        cmd.arg("--effort").arg(&effort);
-    }
-    if max_budget > 0.0 {
-        cmd.arg("--max-budget-usd").arg(format!("{max_budget:.2}"));
-    }
-    if !allowed.trim().is_empty() {
-        cmd.arg("--allowedTools").arg(&allowed);
-    }
-    if !append_prompt.trim().is_empty() {
-        cmd.arg("--append-system-prompt").arg(&append_prompt);
-    }
-    match resume.as_deref() {
-        Some("__continue__") => { cmd.arg("--continue"); } // 이 폴더에서 하던 가장 최근 Claude 대화를 잇는다
-        Some(id) if !id.is_empty() => { cmd.arg("--resume").arg(id); }
-        _ => {}
+    let mut cmd = agent_cmd(&provider)?;
+    let mut prompt = prompt;
+    match provider.as_str() {
+        "claude" => {
+            cmd.args([
+                "-p", "--output-format", "stream-json", "--verbose",
+                "--safe-mode", "--setting-sources", "", "--permission-mode", "acceptEdits",
+                "--tools",
+            ])
+            .arg(&tools);
+            if ["low", "medium", "high"].contains(&effort.as_str()) {
+                cmd.arg("--effort").arg(&effort);
+            }
+            if max_budget > 0.0 {
+                cmd.arg("--max-budget-usd").arg(format!("{max_budget:.2}"));
+            }
+            if !allowed.trim().is_empty() {
+                cmd.arg("--allowedTools").arg(&allowed);
+            }
+            if !append_prompt.trim().is_empty() {
+                cmd.arg("--append-system-prompt").arg(&append_prompt);
+            }
+            match resume.as_deref() {
+                Some("__continue__") => { cmd.arg("--continue"); } // 이 폴더에서 하던 가장 최근 Claude 대화를 잇는다
+                Some(id) if !id.is_empty() => { cmd.arg("--resume").arg(id); }
+                _ => {}
+            }
+        }
+        "codex" => {
+            // 시스템 프롬프트 옵션이 없어 지침을 요청 앞에 붙인다. 작업 폴더 안에서만 쓰기를 허용한다.
+            cmd.arg("exec");
+            match resume.as_deref() {
+                Some("__continue__") => { cmd.args(["resume", "--last"]); }
+                Some(id) if !id.is_empty() => { cmd.args(["resume", id]); }
+                _ => {}
+            }
+            cmd.args(["--json", "--skip-git-repo-check", "-c", "sandbox_mode=workspace-write"]);
+            if ["low", "medium", "high"].contains(&effort.as_str()) {
+                cmd.arg("-c").arg(format!("model_reasoning_effort={effort}"));
+            }
+            cmd.arg("-");
+            if !append_prompt.trim().is_empty() { prompt = format!("{append_prompt}
+
+---
+{prompt}"); }
+        }
+        _ => {
+            // gemini: 입력은 표준 입력으로, 파일 수정은 자동 승인한다.
+            cmd.args(["--output-format", "stream-json", "--approval-mode", "auto_edit", "-p", "Follow the request given on stdin."]);
+            if let Some(id) = resume.as_deref() {
+                if id == "__continue__" { cmd.args(["--resume", "latest"]); } else if !id.is_empty() { cmd.args(["--resume", id]); }
+            }
+            if !append_prompt.trim().is_empty() { prompt = format!("{append_prompt}
+
+---
+{prompt}"); }
+        }
     }
     cmd.current_dir(&cwd).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
 
-    let mut child = cmd.spawn().map_err(|e| format!("claude 를 실행하지 못했습니다: {e}"))?;
+    let mut child = cmd.spawn().map_err(|e| format!("{provider} 를 실행하지 못했습니다: {e}"))?;
     let mut stdin = child.stdin.take().ok_or("stdin 없음")?;
     let stdout = child.stdout.take().ok_or("stdout 없음")?;
     let stderr = child.stderr.take().ok_or("stderr 없음")?;
@@ -230,13 +273,13 @@ async fn run_claude(
 
     runs.0.lock().unwrap().remove(&run_id);
     if code != 0 && code != -1 {
-        return Err(format!("Claude 종료 코드 {code}: {}", tail.trim()));
+        return Err(format!("{provider} 종료 코드 {code}: {}", tail.trim()));
     }
     Ok(code)
 }
 
 #[tauri::command]
-fn cancel_claude(runs: State<'_, Runs>, run_id: String) {
+fn cancel_agent(runs: State<'_, Runs>, run_id: String) {
     if let Some(c) = runs.0.lock().unwrap().get(&run_id) {
         let _ = c.lock().unwrap().kill();
     }
@@ -248,8 +291,8 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(Runs::default())
         .invoke_handler(tauri::generate_handler![
-            claude_status, load_state, save_state, ensure_project_dir, list_files, read_text,
-            open_path, run_claude, cancel_claude
+            agent_status, load_state, save_state, ensure_project_dir, list_files, read_text,
+            open_path, run_agent, cancel_agent
         ])
         .run(tauri::generate_context!())
         .expect("클로드 오피스를 시작하지 못했습니다");

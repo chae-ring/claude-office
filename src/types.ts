@@ -49,6 +49,8 @@ export interface Project {
   staff: Record<string, StaffState>;
   /** Claude 대화 세션 (--resume) */
   sessionId: string;
+  /** sessionId 를 만든 모델 (없으면 claude) */
+  agent?: 'claude' | 'codex' | 'gemini';
   messages: ChatMessage[];
   activity: Activity[];
   createdAt: string;

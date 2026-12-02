@@ -1,8 +1,8 @@
 import { create } from 'zustand';
 import type { Activity, OfficeData, Phase, Project, RateLimit, Section, StaffState } from './types';
-import { claudeStatus, ensureProjectDir, loadData, runChat, saveData, type ClaudeStatus } from './lib/bridge';
+import { agentStatus, ensureProjectDir, loadData, runChat, saveData, type AgentStatus } from './lib/bridge';
 import { ALLOWED, TOOLS, buildGuide, kickoffPrompt, roleForPhase, roleFromDescription, rolesOf, type RunOptions } from './lib/profiles';
-import { limitsFor, loadSettings, saveSettings } from './lib/settings';
+import { PROVIDERS, limitsFor, loadSettings, saveSettings, type Provider, type Settings } from './lib/settings';
 
 export const uid = (p: string) => `${p}_${crypto.randomUUID()}`;
 const now = () => new Date().toISOString();
@@ -79,12 +79,13 @@ export function migrate(raw: unknown): OfficeData | null {
 interface Store {
   ready: boolean;
   data: OfficeData;
-  claude: ClaudeStatus | null;
+  /** 모델별 설치 상태 (아직 확인 전이면 키가 없다) */
+  agents: Partial<Record<Provider, AgentStatus>>;
   rateLimits: Record<string, RateLimit>;
   running: string[];
   session: { tokens: number; costUsd: number; runs: number };
-  settings: RunOptions;
-  setSettings: (s: Partial<RunOptions>) => void;
+  settings: Settings;
+  setSettings: (s: Partial<Settings>) => void;
   init: () => Promise<void>;
   /** 'home' = 섹션 · 오늘 작업 고르기, 'work' = 작업 창 */
   view: 'home' | 'work';
@@ -121,6 +122,8 @@ export const useStore = create<Store>((set, get) => {
     });
   const act = (id: string, a: Omit<Activity, 'id' | 'at'>) =>
     patch(id, (p) => { p.activity.push({ ...a, id: uid('act'), at: now() }); if (p.activity.length > 300) p.activity.splice(0, p.activity.length - 300); });
+  /** 팀 병렬 작업은 Claude 의 하위 에이전트 기능이라 다른 모델에서는 쓰지 않는다. */
+  const teamOn = () => get().settings.team && get().settings.provider === 'claude';
   const staffOf = (p: Project, who: string) => (p.staff[who] ??= idle());
 
   return {
@@ -128,7 +131,7 @@ export const useStore = create<Store>((set, get) => {
     data: emptyData(),
     view: 'home',
     activeId: null,
-    claude: null,
+    agents: {},
     rateLimits: {},
     running: [],
     session: { tokens: 0, costUsd: 0, runs: 0 },
@@ -140,10 +143,11 @@ export const useStore = create<Store>((set, get) => {
     },
 
     async init() {
-      const [saved, claude] = await Promise.all([loadData().catch(() => null), claudeStatus().catch(() => ({ installed: false, version: '' }))]);
+      const none: AgentStatus = { installed: false, version: '' };
+      const [saved, ...found] = await Promise.all([loadData().catch(() => null), ...PROVIDERS.map((p) => agentStatus(p.id).catch(() => none))]);
       const data = migrate(saved);
       if (data) set({ data });
-      set({ claude, ready: true });
+      set({ agents: Object.fromEntries(PROVIDERS.map((p, i) => [p.id, found[i]])), ready: true });
       if (!data) commit(() => {}); // 첫 실행: 기본 섹션을 저장해 둔다
     },
 
@@ -207,13 +211,13 @@ export const useStore = create<Store>((set, get) => {
         p.messages.push({ id: uid('msg'), role: 'user', text, at: now() });
         p.suggestions = [];
         for (const s of Object.values(p.staff)) Object.assign(s, idle());
-        const first = get().settings.team ? 'lead' : roleForPhase(p.phase);
+        const first = teamOn() ? 'lead' : roleForPhase(p.phase);
         staffOf(p, first).status = 'working';
         staffOf(p, first).task = text.slice(0, 60);
       });
       act(projectId, { kind: 'text', who: 'lead', label: `요청: ${text.slice(0, 80)}` });
 
-      const cfg = get().settings;
+      const cfg = { ...get().settings, team: teamOn() };
       const { effort, maxBudget } = limitsFor(cfg);
       let curPhase: Phase = project.phase;
       const delegates = new Map<string, string>(); // 위임 tool_use id → 직원 id
@@ -221,11 +225,12 @@ export const useStore = create<Store>((set, get) => {
       let replyId = '';
       try {
         await runChat({
-          runId: uid('run'), prompt: opts?.prompt ?? text, project: project.dir, allowed: ALLOWED,
+          runId: uid('run'), provider: cfg.provider, prompt: opts?.prompt ?? text, project: project.dir, allowed: ALLOWED,
           tools: cfg.team ? `${TOOLS},Agent` : TOOLS, effort, maxBudget,
           guide: buildGuide(project.imported, cfg),
-          resume: opts?.resume ?? (project.sessionId || undefined), signal: ac.signal,
-          onSession: (sid) => { if (sid && sid !== get().data.projects.find((p) => p.id === projectId)?.sessionId) patch(projectId, (p) => void (p.sessionId = sid)); },
+          // 이전 대화는 같은 모델일 때만 이어 간다 (다른 모델의 대화 번호는 쓸 수 없다)
+          resume: opts?.resume ?? (project.sessionId && (project.agent ?? 'claude') === cfg.provider ? project.sessionId : undefined), signal: ac.signal,
+          onSession: (sid) => { if (sid && sid !== get().data.projects.find((p) => p.id === projectId)?.sessionId) patch(projectId, (p) => { p.sessionId = sid; p.agent = cfg.provider; }); },
           onText: (raw) => {
             const m = parseMarkers(raw);
             if (m.phase && m.phase !== curPhase) {
