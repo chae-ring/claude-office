@@ -5,6 +5,7 @@ import { DOC_CSS, buildHtmlPreview, markdownToHtml } from '../lib/render';
 import type { Project } from '../types';
 import { rolesOf } from '../lib/profiles';
 import { PhaseBar, Team } from './Team';
+import { Select } from './Select';
 
 const TAG: Record<string, string> = { Write: '작성', Edit: '수정', Read: '읽기', Bash: '실행', WebFetch: '웹', WebSearch: '웹', Glob: '검색', Grep: '검색', Agent: '위임' };
 
@@ -71,10 +72,7 @@ function Preview({ project, busy }: { project: Project; busy: boolean }) {
   return (
     <div className="previewpane">
       <div className="previewbar">
-        <select value={pick ?? ''} onChange={(e) => setSel(e.target.value)} disabled={!pages.length}>
-          {pages.length === 0 && <option>보여 줄 화면이나 문서가 없습니다</option>}
-          {pages.map((p) => <option key={p.path} value={p.path}>{p.path}</option>)}
-        </select>
+        <Select className="grow" value={pick ?? ''} placeholder="보여 줄 화면이나 문서가 없습니다" disabled={!pages.length} options={pages.map((p) => ({ value: p.path, label: p.path }))} onChange={setSel} />
         <button onClick={() => { refresh(); setStamp((x) => x + 1); }}>새로고침</button>
       </div>
       {pick ? <iframe title="미리보기" sandbox="allow-scripts" srcDoc={doc} /> : <p className="empty">HTML 화면이나 마크다운 문서가 만들어지면 여기서 볼 수 있습니다.</p>}

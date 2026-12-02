@@ -3,6 +3,7 @@ import { findPath, titleFrom, useStore } from '../store';
 import { pickFolder } from '../lib/bridge';
 import { STARTERS } from '../lib/profiles';
 import { IconButton, PlusIcon } from './Icons';
+import { Select } from './Select';
 
 /** 새 세션: 프롬프트를 적으면 제목이 만들어지고, 하던 폴더가 있으면 경로를 적거나 골라 연결한다. */
 export function NewSessionDialog({ sectionId, close }: { sectionId: string; close: () => void }) {
@@ -57,9 +58,7 @@ export function NewSessionDialog({ sectionId, close }: { sectionId: string; clos
             <label className="fieldlabel">섹션</label>
             {newSec === null ? (
               <div className="secpick">
-                <select value={section} onChange={(e) => setSection(e.target.value)}>
-                  {data.sections.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                </select>
+                <Select value={section} options={data.sections.map((s) => ({ value: s.id, label: s.name }))} onChange={setSection} />
                 <IconButton label="섹션 추가" onClick={() => setNewSec('')}><PlusIcon /></IconButton>
               </div>
             ) : (
