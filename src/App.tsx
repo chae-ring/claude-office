@@ -9,7 +9,7 @@ import { NewSessionDialog } from './components/NewSession';
 import { Confirm, type Ask } from './components/Confirm';
 import { AskDialog } from './components/AskDialog';
 import { EditableText } from './components/EditableText';
-import { FolderIcon, IconButton, PlusIcon, TrashIcon } from './components/Icons';
+import { BackIcon, FolderIcon, IconButton, PlusIcon, TrashIcon } from './components/Icons';
 import { openPath } from './lib/bridge';
 
 export default function App() {
@@ -24,7 +24,7 @@ export default function App() {
   }, [theme]);
   useEffect(() => { void init(); }, [init]);
 
-  if (!ready) return <div className="boot">클로드 오피스를 여는 중…</div>;
+  if (!ready) return <div className="boot">Claude Office 를 여는 중…</div>;
 
   const today = data.today.map((id) => data.projects.find((p) => p.id === id)).filter((p) => !!p);
   const project = today.find((p) => p.id === activeId) ?? today[0];
@@ -34,8 +34,9 @@ export default function App() {
   return (
     <div className="shell">
       <header className="topbar">
-        <div className="brand"><b>클로드 오피스</b></div>
-        {inWork && <button className="backbtn" onClick={goHome}>섹션</button>}
+        {inWork
+          ? <IconButton label="처음 화면으로" onClick={goHome}><BackIcon /></IconButton>
+          : <div className="brand"><b>Claude Office</b></div>}
         <span className="spacer" />
         <button className="settingsbtn" aria-label="설정" title="설정" onClick={() => setSettings(true)}>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"><circle cx="12" cy="12" r="3.2" /><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7" /></svg>

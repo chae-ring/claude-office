@@ -1,4 +1,4 @@
-# 클로드 오피스 작업 규칙
+# Claude Office 작업 규칙
 
 Tauri 2 + React 19 + TypeScript 데스크톱 앱. 자세한 구조는 `README.md`.
 
