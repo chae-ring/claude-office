@@ -484,3 +484,42 @@ input[type="checkbox"]:disabled { opacity: 0.45; cursor: default; }
 .shotpane { flex: 1; min-height: 0; overflow: auto; display: grid; place-items: start center; background: var(--sunk); padding: 16px; }
 .shotpane img { max-width: 100%; height: auto; border: 1px solid var(--hair-2); border-radius: 8px; background: #fff; box-shadow: 0 1px 4px rgba(20, 20, 19, 0.1); }
 .livetag { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--accent); white-space: nowrap; }
+
+/* ── 디자인 다듬기: 어두운 바탕 · 얇은 구분선 · 산세리프 · 작은 모서리 (claudeppt 느낌) ── */
+:root { --serif: var(--ui); --r: 8px; --r-lg: 10px; }
+:root[data-theme="dark"] {
+	--bg: #181818;
+	--side: #1f1f1f;
+	--raise: #242424;
+	--sunk: #131313;
+	--text: #ececec;
+	--dim: #a4a4a4;
+	--faint: #737373;
+	--hair: #2e2e2e;
+	--hair-2: #3d3d3d;
+	--accent: #e8603c;
+	--accent-soft: #f07a58;
+	--user: #2c2c2c;
+	--ok: #6ec07a;
+	--err: #ff7a64;
+	--shadow: 0 8px 30px rgba(0, 0, 0, 0.55);
+}
+h1, h3, .section h2, .homehead h1 { font-weight: 600; letter-spacing: -0.02em; }
+button { border-radius: 6px; }
+.modal { border-radius: 10px; }
+.section, .jentry, .model, .theme { border-radius: 8px; }
+
+.titlebar { display: grid; grid-template-columns: 1fr minmax(0, 2fr) 1fr; align-items: center; height: 36px; padding-left: 8px; background: var(--side); border-bottom: 1px solid var(--hair); user-select: none; -webkit-user-select: none; }
+.tb-left { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.tb-brand { font-size: 13px; font-weight: 600; letter-spacing: -0.01em; padding-left: 4px; }
+.tb-title { text-align: center; font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.tb-right { display: flex; justify-content: flex-end; align-items: center; height: 100%; gap: 2px; }
+.titlebar .iconbtn { width: 28px; height: 28px; }
+.wincontrols { display: flex; height: 100%; margin-left: 6px; }
+.wincontrols button { width: 46px; height: 100%; border: 0; border-radius: 0; background: transparent; color: var(--dim); padding: 0; display: grid; place-items: center; }
+.wincontrols button:hover { background: var(--hair); color: var(--text); }
+.wincontrols button.close:hover { background: #e81123; color: #fff; }
+
+.panehead { min-height: 38px; }
+.tabs button { border-radius: 0; }
+.usagebar { background: var(--side); }

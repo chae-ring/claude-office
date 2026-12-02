@@ -21,3 +21,4 @@ export const BackIcon = () => svg(<path d="M15 5l-7 7 7 7" />);
 export const ChevronIcon = () => svg(<path d="M9 5l7 7-7 7" />);
 export const ClipIcon = () => svg(<path d="M20 11.5l-8 8a5 5 0 0 1-7-7l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8" />);
 export const CloseIcon = () => svg(<path d="M6 6l12 12M18 6L6 18" />);
+export const GearIcon = () => svg(<><circle cx="12" cy="12" r="3.2" /><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7" /></>);
