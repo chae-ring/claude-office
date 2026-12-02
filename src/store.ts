@@ -278,13 +278,17 @@ export const useStore = create<Store>((set, get) => {
       const attached = files.length ? `\n\n첨부 파일 (이 폴더 안, 필요할 때 읽을 것):\n${files.map((f) => `- ${f.path}`).join('\n')}` : '';
       const cfg = { ...get().settings, team: teamOn() };
       const { effort, maxBudget } = limitsFor(cfg);
+      // 이전에 만든 로그인 스크립트(창을 직접 띄우는 것)를 다시 쓰지 않게, 매 요청마다 짧게 상기시킨다
+      const browserNote = get().cdpPort ? `
+
+(브라우저 사용 시: 기존 스크립트가 따로 창을 띄운다면 쓰지 말고, 앱 브라우저 http://127.0.0.1:${get().cdpPort} 에 CDP 로 붙어서 그 page 에서만 작업한다. 새 창 실행 금지.)` : '';
       let finalText = '';
       const delegates = new Map<string, string>(); // 위임 tool_use id → 직원 id
       const roleName = (id: string) => rolesOf().find((r) => r.id === id)?.name ?? id;
       let replyId = '';
       try {
         await runChat({
-          runId: uid('run'), provider: cfg.provider, prompt: `${opts?.prompt ?? text}${attached}`, project: project.dir, allowed: ALLOWED,
+          runId: uid('run'), provider: cfg.provider, prompt: `${opts?.prompt ?? text}${attached}${browserNote}`, project: project.dir, allowed: ALLOWED,
           tools: cfg.team ? `${TOOLS},Agent` : TOOLS, effort, maxBudget,
           guide: buildGuide(project.imported, { ...cfg, cdpPort: get().cdpPort }),
           // 이전 대화는 같은 모델일 때만 이어 간다 (다른 모델의 대화 번호는 쓸 수 없다)
