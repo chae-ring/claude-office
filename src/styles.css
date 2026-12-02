@@ -202,3 +202,4 @@ button.danger { color: var(--err); }
 .seg { display: inline-flex; border: 1px solid var(--hair-2); border-radius: 8px; overflow: hidden; justify-self: start; }
 .seg button { border: 0; border-radius: 0; background: transparent; padding: 6px 18px; }
 .seg button.on { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.settingsbtn { font-size: 18px; line-height: 1; padding: 5px 9px; }

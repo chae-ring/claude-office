@@ -9,7 +9,7 @@ import { KINDS, PROFILES } from './lib/profiles';
 import type { ProjectKind } from './types';
 
 export default function App() {
-  const { ready, init, data, claude, running, createProject, deleteProject } = useStore();
+  const { ready, init, data, running, createProject, deleteProject } = useStore();
   const [selId, setSelId] = useState<string | null>(null);
   const [creating, setCreating] = useState<ProjectKind | null>(null);
   const [settings, setSettings] = useState(false);
@@ -27,8 +27,7 @@ export default function App() {
     <div className="shell">
       <header className="topbar">
         <div className="brand"><span className="mark">✱</span><b>클로드 오피스</b></div>
-        <span className={`engine ${claude?.installed ? 'ok' : 'bad'}`}>{claude?.installed ? 'Claude 연결됨' : '미리보기 모드'}</span>
-        <button className="settingsbtn" onClick={() => setSettings(true)}>⚙ 설정</button>
+        <button className="settingsbtn" aria-label="설정" title="설정" onClick={() => setSettings(true)}>⚙</button>
       </header>
       <div className="app">
         <aside className="sidebar">
