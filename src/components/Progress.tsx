@@ -56,7 +56,7 @@ function Preview({ project, busy }: { project: Project; busy: boolean }) {
   const pick = sel && pages.some((p) => p.path === sel) ? sel : pages.find((p) => p.path === 'index.html')?.path ?? pages.find((p) => /\.html?$/i.test(p.path))?.path ?? pages.find((p) => /PROJECT\.md$/i.test(p.path))?.path ?? pages[0]?.path ?? null;
 
   useEffect(() => {
-    if (!pick) return setDoc('');
+    if (!pick) { setDoc(''); return; }
     let live = true;
     (async () => {
       const raw = await readText(project.dir, pick);

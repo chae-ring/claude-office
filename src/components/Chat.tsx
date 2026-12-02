@@ -7,7 +7,7 @@ export function Chat({ project }: { project: Project }) {
   const [text, setText] = useState('');
   const busy = running.includes(project.id);
   const end = useRef<HTMLDivElement>(null);
-  useEffect(() => end.current?.scrollIntoView({ block: 'end' }), [project.messages.length, project.messages.at(-1)?.text]);
+  useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [project.messages.length, project.messages.at(-1)?.text]);
 
   const submit = () => {
     if (!text.trim() || busy) return;
