@@ -203,3 +203,38 @@ button.danger { color: var(--err); }
 .seg button { border: 0; border-radius: 0; background: transparent; padding: 6px 18px; }
 .seg button.on { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
 .settingsbtn { font-size: 18px; line-height: 1; padding: 5px 9px; }
+
+/* 단계 · 팀 */
+.phasebar { list-style: none; display: flex; gap: 6px; margin: 0 0 14px; padding: 0; }
+.phasebar li { flex: 1; display: flex; align-items: center; gap: 8px; padding: 8px 12px; border: 1px solid var(--hair); border-radius: var(--r); color: var(--faint); background: var(--raise); }
+.phasebar i { font-style: normal; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; background: var(--hair); color: var(--dim); }
+.phasebar li.past { color: var(--dim); }
+.phasebar li.past i { background: var(--ok); color: #fff; }
+.phasebar li.now { color: var(--text); font-weight: 600; border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--raise)); }
+.phasebar li.now i { background: var(--accent); color: #fff; }
+.team { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.member { background: var(--raise); border: 1px solid var(--hair); border-radius: var(--r); padding: 10px 12px; display: grid; gap: 4px; align-content: start; }
+.member.working { border-color: var(--accent-soft); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-soft) 18%, transparent); }
+.mhead { display: flex; gap: 9px; align-items: center; }
+.mhead > div { flex: 1; min-width: 0; }
+.mhead b { display: block; line-height: 1.2; }
+.mhead small { display: block; color: var(--faint); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.micon { font-size: 22px; }
+.mdot { width: 9px; height: 9px; border-radius: 50%; background: var(--hair-2); }
+.mdot.on { background: var(--accent-soft); animation: pulse 1s infinite; }
+.mtask { margin: 0; font-size: 12.5px; color: var(--dim); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.member.working .mtask { color: var(--text); }
+.mcount { color: var(--faint); font-size: 11px; }
+.who { font-style: normal; font-size: 11px; font-weight: 600; color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); padding: 0 7px; border-radius: 99px; margin-right: 6px; }
+.suggest { display: flex; gap: 8px; flex-wrap: wrap; padding: 0 14px 8px; }
+/* 새 프로젝트 */
+.modal.wide { width: min(560px, 100%); }
+.kindrow { display: flex; gap: 6px; }
+.kindpick { flex: 1; }
+.kindpick.on { border-color: var(--accent); color: var(--accent); font-weight: 600; background: color-mix(in srgb, var(--accent) 8%, var(--raise)); }
+.importbox { display: grid; gap: 8px; padding: 12px; background: var(--sunk); border-radius: var(--r); }
+.pathrow { display: flex; gap: 8px; }
+.pathrow input { flex: 1; }
+.asklabel { font-family: var(--serif); font-size: 16px; }
+.modal .seg { justify-self: stretch; }
+.modal .seg button { flex: 1; }

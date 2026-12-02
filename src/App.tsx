@@ -5,11 +5,12 @@ import { Chat } from './components/Chat';
 import { Progress } from './components/Progress';
 import { openPath } from './lib/bridge';
 import { Settings } from './components/Settings';
+import { NewProjectDialog } from './components/NewProject';
 import { KINDS, PROFILES } from './lib/profiles';
 import type { ProjectKind } from './types';
 
 export default function App() {
-  const { ready, init, data, running, createProject, deleteProject } = useStore();
+  const { ready, init, data, running, deleteProject } = useStore();
   const [selId, setSelId] = useState<string | null>(null);
   const [creating, setCreating] = useState<ProjectKind | null>(null);
   const [settings, setSettings] = useState(false);
@@ -74,22 +75,7 @@ export default function App() {
       </div>
       <UsageBar />
       {settings && <Settings close={() => setSettings(false)} theme={theme} setTheme={setTheme} />}
-      {creating && (
-        <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && setCreating(null)}>
-          <form className="modal" onSubmit={async (e) => {
-            e.preventDefault();
-            const f = new FormData(e.currentTarget);
-            const p = await createProject(creating, String(f.get('name')), String(f.get('goal')));
-            setSelId(p.id);
-            setCreating(null);
-          }}>
-            <h3>새 {PROFILES[creating].label} 프로젝트</h3>
-            <input name="name" required autoFocus placeholder="프로젝트 이름" />
-            <textarea name="goal" placeholder="목표 (선택) — 예: 매일 아침 AI 뉴스를 모아 정리" />
-            <div className="actions"><button type="button" onClick={() => setCreating(null)}>취소</button><button className="primary" type="submit">만들기</button></div>
-          </form>
-        </div>
-      )}
+      {creating && <NewProjectDialog kind={creating} close={() => setCreating(null)} onCreated={(id) => { setSelId(id); setCreating(null); }} />}
     </div>
   );
 }

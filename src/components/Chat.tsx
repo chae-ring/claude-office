@@ -35,6 +35,13 @@ export function Chat({ project }: { project: Project }) {
         {busy && <div className="msg assistant typing"><i /><i /><i /></div>}
         <div ref={end} />
       </div>
+      {!busy && project.suggestions.length > 0 && (
+        <div className="suggest">
+          {project.suggestions.map((s) => (
+            <button key={s} className="chip" onClick={() => void send(project.id, s)}>{s}</button>
+          ))}
+        </div>
+      )}
       <div className="composer">
         <textarea
           value={text}

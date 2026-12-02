@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { useStore } from '../store';
 import { listFiles, openPath, readText, type FileEntry } from '../lib/bridge';
 import type { Project } from '../types';
+import { rolesOf } from '../lib/profiles';
+import { PhaseBar, Team } from './Team';
 
 const ICON: Record<string, string> = { Write: '📝', Edit: '✏️', Read: '📖', Bash: '⚙️', WebFetch: '🌐', WebSearch: '🔎', Glob: '🗂️', Grep: '🗂️' };
 
@@ -13,6 +15,8 @@ function Feed({ project, busy }: { project: Project; busy: boolean }) {
   const runs = tools.filter((a) => a.tool === 'Bash').length;
   return (
     <div className="feed">
+      <PhaseBar project={project} />
+      <Team project={project} />
       <div className="stats">
         <div><b>{writes}</b><small>만든·고친 파일</small></div>
         <div><b>{runs}</b><small>실행한 명령</small></div>
@@ -24,7 +28,7 @@ function Feed({ project, busy }: { project: Project; busy: boolean }) {
         {items.map((a) => (
           <li key={a.id} className={a.kind}>
             <span className="ico">{a.kind === 'tool' ? ICON[a.tool ?? ''] ?? '•' : a.kind === 'done' ? '✅' : a.kind === 'error' ? '⚠️' : '💬'}</span>
-            <div><span>{a.label}</span>{a.kind === 'error' && a.detail && <small className="err">{a.detail}</small>}</div>
+            <div>{a.who && a.who !== 'lead' && <em className="who">{rolesOf(project.kind).find((r) => r.id === a.who)?.name}</em>}<span>{a.label}</span>{a.kind === 'error' && a.detail && <small className="err">{a.detail}</small>}</div>
             <time>{new Date(a.at).toLocaleTimeString()}</time>
           </li>
         ))}
